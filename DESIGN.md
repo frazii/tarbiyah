@@ -7,6 +7,10 @@
 - ink #16261d (text) / ink-soft #5b6f63 (secondary text)
 - mist #f3f8f4 (canvas) / line #dde8df (borders)
 - danger #b3382c / danger-soft #fbeae8; amber #9a6b15 / amber-soft #faf1dd
+- shell family (dark tonal anchor — sidebar, drawer, footers): shell / shell-raise
+  (active nav) / shell-line / shell-text / shell-muted, all color-mix-derived from
+  the brand primary so per-center branding re-tints them; gold-bright #d3ab54 is
+  the brass for dark surfaces (gold #8a681e fails contrast there)
 
 ## Typography
 - Display: Marcellus (Latin serif) — page titles, stat numbers, card headings
@@ -14,8 +18,10 @@
 - Arabic: Amiri, gold color, dir="rtl", one accent per view
 
 ## Layout system
-- Shell: white top bar (brand / center / avatar + sign out), 240px icon sidebar
-  (desktop), drawer nav (mobile), content max-w-5xl on mist/40 canvas
+- Shell: white top bar (center logo+name / avatar + sign out), 240px dark-emerald
+  sidebar (desktop), dark drawer nav (mobile), content max-w-5xl on mist canvas,
+  dark shell footer ("Powered by Tarbiyah"). Tonal ladder: shell (dark) → mist
+  (canvas) → white (cards, top bar)
 - Cards: white, border-line, rounded-xl, p-5
 - Signature shapes: .arch (mihrab, used for prayer niches + logo), .arch-card
   (arched top corners, used on landing/empty states)

@@ -48,3 +48,6 @@ prisma/dev.db
 
 # machine-local Claude Code settings (launch.json is shared)
 .claude/settings.local.json
+
+# Prisma Linux engines for offline sandboxes — kept locally, shipped only in upload zips
+prisma/engines/

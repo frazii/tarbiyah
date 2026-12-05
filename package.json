@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:push": "prisma db push",
+    "postinstall": "node scripts/prisma-offline.mjs generate",
+    "db:push": "node scripts/prisma-offline.mjs db push",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
@@ -31,9 +32,6 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "@prisma/engines",
-      "prisma",
-      "@prisma/client",
       "esbuild"
     ]
   }

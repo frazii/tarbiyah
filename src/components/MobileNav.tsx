@@ -27,7 +27,7 @@ export function MobileNav({ nav, userLine }: { nav: NavItem[]; userLine: string 
         </svg>
       </button>
       {open && (
-        <div className="absolute inset-x-0 top-[57px] z-50 border-b border-line bg-white shadow-lg">
+        <div className="absolute inset-x-0 top-[57px] z-50 bg-shell shadow-lg">
           <nav className="px-4 py-3">
             {nav.map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -37,22 +37,17 @@ export function MobileNav({ nav, userLine }: { nav: NavItem[]; userLine: string 
                   href={item.href}
                   onClick={() => setOpen(false)}
                   className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold ${
-                    active ? "bg-primary-soft text-primary-dark" : "text-ink-soft"
+                    active ? "bg-shell-raise text-shell-text" : "text-shell-muted"
                   }`}
                 >
-                  <Icon name={item.icon} className={`h-5 w-5 ${active ? "text-primary" : "text-secondary"}`} />
+                  <Icon name={item.icon} className={`h-5 w-5 ${active ? "text-shell-text" : "text-shell-muted"}`} />
                   <span className="flex-1">{item.label}</span>
-                  {item.arabic && (
-                    <span className="font-arabic text-xs text-gold" dir="rtl">
-                      {item.arabic}
-                    </span>
-                  )}
                 </Link>
               );
             })}
-            <div className="mt-2 border-t border-line px-3 pt-3 text-xs text-ink-soft">{userLine}</div>
+            <div className="mt-2 border-t border-shell-line px-3 pt-3 text-xs text-shell-muted">{userLine}</div>
             <form action="/api/logout" method="post" className="px-3 pb-2 pt-1">
-              <button className="text-xs font-semibold text-primary hover:underline">Sign out</button>
+              <button className="text-xs font-semibold text-shell-text hover:underline">Sign out</button>
             </form>
           </nav>
         </div>

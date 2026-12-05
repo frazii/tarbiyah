@@ -1,8 +1,12 @@
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser, isStaff } from "@/lib/auth";
 import { createBehavior, createProgress, payInvoice, reportAbsence } from "@/lib/actions";
 import { AttendanceCalendar } from "@/components/AttendanceCalendar";
+import {
+  IndicatorTypeTabs, StudentIndicatorList, activeIndicatorType,
+} from "@/components/ProgressIndicators";
 import { formatDate, formatMoney, fullName, todayISO } from "@/lib/format";
 import {
   GRADES, GRADE_LABELS, PROGRESS_TYPES, PROGRESS_TYPE_LABELS, SURAHS,
@@ -16,16 +20,28 @@ export default async function StudentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; type?: string }>;
 }) {
   const { id } = await params;
-  const { month: monthParam } = await searchParams;
+  const { month: monthParam, type } = await searchParams;
   const month = /^\d{4}-\d{2}$/.test(monthParam ?? "") ? monthParam! : todayISO().slice(0, 7);
   const user = await requireUser();
   const student = await prisma.student.findUnique({
     where: { id },
     include: {
-      class: true,
+      class: {
+        include: {
+          progressIndicators: {
+            orderBy: { createdAt: "asc" },
+            include: {
+              statuses: {
+                where: { studentId: id },
+                select: { studentId: true, status: true, completedAt: true, note: true },
+              },
+            },
+          },
+        },
+      },
       parent: true,
       center: true,
       attendance: { orderBy: { date: "desc" }, take: 12, include: { class: true } },
@@ -187,6 +203,35 @@ export default async function StudentPage({
           </ul>
         </Card>
       </div>
+
+      {/* Course progress indicators (created and marked by the class teacher) */}
+      {student.class && (
+        <Card className="mt-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-lg">
+              Course progress <span className="text-sm text-ink-soft">· {student.class.name}</span>
+            </h2>
+            {staff && (
+              <Link href={`/classes/${student.class.id}`} className="text-sm font-semibold text-primary hover:underline">
+                View class
+              </Link>
+            )}
+          </div>
+          <IndicatorTypeTabs
+            indicators={student.class.progressIndicators}
+            active={activeIndicatorType(type)}
+            hrefBase={`/students/${student.id}`}
+            extraParams={month !== todayISO().slice(0, 7) ? { month } : {}}
+          />
+          <StudentIndicatorList
+            indicators={
+              activeIndicatorType(type)
+                ? student.class.progressIndicators.filter((i) => i.type === activeIndicatorType(type))
+                : student.class.progressIndicators
+            }
+          />
+        </Card>
+      )}
 
       {/* Progress */}
       <Card className="mt-4">

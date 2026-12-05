@@ -3,11 +3,9 @@ import { prisma } from "@/lib/db";
 import { requireUser, isStaff } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
 import { PrayerTimes } from "@/components/PrayerTimes";
-import { ModuleTiles } from "@/components/ModuleTiles";
-import { navForRole } from "@/components/Shell";
 import { payInvoice, respondPermission } from "@/lib/actions";
 import { formatDate, formatDateTime, formatMoney, fullName } from "@/lib/format";
-import { Badge, Card, PageHeader, StatCard, attendanceTone, btnPrimary } from "@/components/ui";
+import { Badge, Card, PageHeader, StatCard, Star8, attendanceTone, btnPrimary } from "@/components/ui";
 
 export default async function DashboardPage() {
   const user = await requireUser();
@@ -43,13 +41,57 @@ export default async function DashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 3,
     });
+    // Completed course-progress indicators across the children — celebrated up top.
+    const achievements = (
+      await prisma.studentIndicatorStatus.findMany({
+        where: { status: "COMPLETED", student: { parentId: user.id } },
+        include: { student: true, indicator: { include: { class: true } } },
+        orderBy: { completedAt: "desc" },
+        take: 12,
+      })
+    )
+      .filter((a) => a.student.classId === a.indicator.classId) // current class only
+      .slice(0, 6);
 
     return (
       <div>
         {greeting}
-        <div className="mb-6">
-          <ModuleTiles nav={navForRole(user.role)} />
-        </div>
+
+        {achievements.length > 0 && (
+          <section aria-label="Achievements" className="mb-6">
+            <h2 className="mb-3 flex items-center gap-2 font-display text-xl">
+              <Star8 className="h-4 w-4 text-gold" />
+              Achievements
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {achievements.map((a) => (
+                <div key={a.id} className="achievement-glow rounded-xl border p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="arch flex h-9 w-7 shrink-0 items-end justify-center bg-gold-soft pb-1 text-gold">
+                      <Star8 className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">
+                        {fullName(a.student)} completed &ldquo;{a.indicator.title}&rdquo;
+                      </p>
+                      <p className="mt-0.5 text-xs text-ink-soft">
+                        {a.indicator.class.name}
+                        {a.completedAt && ` · ${formatDate(a.completedAt)}`}
+                      </p>
+                      {a.note && <p className="mt-1 text-xs italic text-ink-soft">&ldquo;{a.note}&rdquo;</p>}
+                      <Link
+                        href={`/students/${a.studentId}`}
+                        className="mt-1.5 inline-block text-xs font-semibold text-primary hover:underline"
+                      >
+                        View progress
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         <div className="mb-6">
           <PrayerTimes
             latitude={center?.latitude}
@@ -210,11 +252,6 @@ export default async function DashboardPage() {
         <StatCard label="Classes" value={classCount} href="/classes" tone="blue" />
         <StatCard label="Unpaid invoices" value={pendingInvoices.length} href="/fees" />
         <StatCard label="Outstanding" value={formatMoney(outstanding)} href="/fees" tone="blue" />
-      </div>
-
-      <div className="mt-6">
-        <h2 className="mb-3 font-display text-xl">Modules</h2>
-        <ModuleTiles nav={navForRole(user.role)} />
       </div>
 
       <div className="mt-6">

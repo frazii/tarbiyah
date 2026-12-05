@@ -21,5 +21,9 @@ export function brandStyle(brandColor?: string | null): CSSProperties | undefine
     "--color-primary": brandColor,
     "--color-primary-dark": `color-mix(in oklab, ${brandColor}, black 30%)`,
     "--color-primary-soft": `color-mix(in oklab, ${brandColor}, white 90%)`,
+    "--color-shell": `color-mix(in oklab, ${brandColor}, #0a1410 62%)`,
+    "--color-shell-raise": `color-mix(in oklab, ${brandColor}, #0a1410 40%)`,
+    "--color-shell-line": `color-mix(in oklab, ${brandColor}, #0a1410 30%)`,
+    "--color-shell-muted": `color-mix(in oklab, ${brandColor}, white 70%)`,
   } as CSSProperties;
 }

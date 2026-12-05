@@ -49,6 +49,8 @@ model User {
   behaviorNotes   BehaviorNote[]       @relation("BehaviorAuthor")
   permissionResponses PermissionResponse[]
   absenceNotices      AbsenceNotice[]      @relation("AbsenceSubmitter")
+  progressIndicators  ProgressIndicator[]  @relation("IndicatorCreator")
+  indicatorMarks      StudentIndicatorStatus[] @relation("IndicatorMarker")
 }
 
 model Session {
@@ -81,6 +83,7 @@ model Student {
   behavior    BehaviorNote[]
   permissions PermissionResponse[]
   absenceNotices AbsenceNotice[]
+  indicatorStatuses StudentIndicatorStatus[]
 }
 
 model ClassRoom {
@@ -93,8 +96,9 @@ model ClassRoom {
   teacherId   String?
   teacher     User?   @relation("ClassTeacher", fields: [teacherId], references: [id])
 
-  students   Student[]
-  attendance AttendanceRecord[]
+  students           Student[]
+  attendance         AttendanceRecord[]
+  progressIndicators ProgressIndicator[]
 }
 
 model AttendanceRecord {
@@ -181,6 +185,43 @@ model ProgressRecord {
   teacherId String
   teacher   User     @relation("ProgressTeacher", fields: [teacherId], references: [id])
   createdAt DateTime @default(now())
+}
+
+// A course-level progress indicator (milestone, achievement, skill or goal) defined
+// by the class's own teacher. Its status is tracked per student in
+// StudentIndicatorStatus; a student with no row is PENDING.
+model ProgressIndicator {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  type        String // MILESTONE | ACHIEVEMENT | SKILL | GOAL
+  classId     String
+  class       ClassRoom @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdById String
+  createdBy   User      @relation("IndicatorCreator", fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+
+  statuses StudentIndicatorStatus[]
+
+  @@index([classId])
+}
+
+// One student's status on one progress indicator, marked by the class teacher.
+model StudentIndicatorStatus {
+  id          String            @id @default(cuid())
+  status      String            @default("PENDING") // PENDING | COMPLETED
+  completedAt DateTime?
+  note        String? // teacher's note saved with a completion, shown to the parent
+  indicatorId String
+  indicator   ProgressIndicator @relation(fields: [indicatorId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  markedById  String
+  markedBy    User              @relation("IndicatorMarker", fields: [markedById], references: [id])
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([indicatorId, studentId])
+  @@index([studentId])
 }
 
 model AbsenceNotice {

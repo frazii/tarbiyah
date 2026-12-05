@@ -1,15 +1,30 @@
 import type { Metadata } from "next";
-import { Karla, Marcellus, Amiri } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const karla = Karla({ subsets: ["latin"], variable: "--font-karla" });
-const marcellus = Marcellus({ weight: "400", subsets: ["latin"], variable: "--font-marcellus" });
-const amiri = Amiri({ weight: ["400", "700"], subsets: ["arabic"], variable: "--font-amiri" });
+// Self-hosted (OFL, see ./fonts/OFL-*.txt) so builds never need network access.
+const karla = localFont({
+  src: "./fonts/Karla-latin-variable.woff2",
+  weight: "200 800",
+  variable: "--font-karla",
+});
+const marcellus = localFont({
+  src: "./fonts/Marcellus-latin-400.woff2",
+  weight: "400",
+  variable: "--font-marcellus",
+});
+const amiri = localFont({
+  src: [
+    { path: "./fonts/Amiri-arabic-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/Amiri-arabic-700.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-amiri",
+});
 
 export const metadata: Metadata = {
   title: "Tarbiyah — Islamic Center Management",
   description:
-    "Administration platform for Islamic teaching centers: enrolment, attendance, fees, progress, events, prayer times and qibla.",
+    "Administration platform for Islamic teaching centers: enrolment, attendance, fees, progress, events and prayer times.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

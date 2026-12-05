@@ -19,6 +19,14 @@
   --color-amber: #8a5f12; /* AA on amber-soft (5.02) */
   --color-amber-soft: #faf1dd;
 
+  /* Shell — the dark tonal anchor (sidebar, drawer, footers). Derived from the
+     brand primary; brandStyle() re-derives these per center. */
+  --color-shell: color-mix(in oklab, #046a38, #0a1410 62%);
+  --color-shell-raise: color-mix(in oklab, #046a38, #0a1410 40%); /* active nav fill */
+  --color-shell-line: color-mix(in oklab, #046a38, #0a1410 30%); /* hairlines on shell */
+  --color-shell-text: #eef5f0; /* ~14:1 on shell */
+  --color-shell-muted: color-mix(in oklab, #046a38, white 70%); /* ~8:1 on shell */
+  --color-gold-bright: #d3ab54; /* brass for dark surfaces; #8a681e fails contrast there */
 }
 
 @theme inline {
@@ -63,6 +71,19 @@ body {
 }
 .sky-night {
   background: linear-gradient(105deg, var(--color-ink), var(--color-primary-dark));
+}
+
+/* Parent-dashboard achievement cards: a warm brass halo that gently breathes.
+   The base box-shadow keeps the glow when reduced motion disables the animation. */
+.achievement-glow {
+  border-color: color-mix(in srgb, var(--color-gold-bright) 55%, transparent);
+  background: linear-gradient(135deg, var(--color-gold-soft), #ffffff 60%);
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--color-gold-bright) 40%, transparent);
+  animation: achievement-glow 2.8s ease-in-out infinite;
+}
+@keyframes achievement-glow {
+  0%, 100% { box-shadow: 0 0 8px 0 color-mix(in srgb, var(--color-gold-bright) 35%, transparent); }
+  50% { box-shadow: 0 0 20px 3px color-mix(in srgb, var(--color-gold-bright) 60%, transparent); }
 }
 
 @media (prefers-reduced-motion: reduce) {

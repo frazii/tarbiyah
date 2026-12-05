@@ -33,12 +33,6 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="M12 7v5l3.5 2" />
     </>
   ),
-  qibla: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M15.5 8.5l-2 5-5 2 2-5z" />
-    </>
-  ),
   portal: (
     <>
       <path d="M3 21h18M5 21V8l7-4.5L19 8v13M9.5 21v-4.5h5V21" />

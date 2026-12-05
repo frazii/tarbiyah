@@ -5,13 +5,32 @@ import { requireUser, isAdmin } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
 import { Card, EmptyState, PageHeader, btnPrimary } from "@/components/ui";
 
+/** Share of (indicator × currently enrolled student) pairs marked completed. */
+function indicatorCompletion(c: {
+  students: { id: string }[];
+  progressIndicators: { statuses: { studentId: string }[] }[];
+}) {
+  const enrolled = new Set(c.students.map((s) => s.id));
+  const done = c.progressIndicators.reduce(
+    (n, ind) => n + ind.statuses.filter((s) => enrolled.has(s.studentId)).length,
+    0
+  );
+  return Math.round((done / (c.progressIndicators.length * enrolled.size)) * 100);
+}
+
 export default async function ClassesPage() {
   const user = await requireUser();
   if (user.role === "PARENT") redirect("/dashboard");
 
   const classes = await prisma.classRoom.findMany({
     where: centerScope(user),
-    include: { teacher: true, center: true, _count: { select: { students: true } } },
+    include: {
+      teacher: true,
+      center: true,
+      _count: { select: { students: true } },
+      students: { select: { id: true } },
+      progressIndicators: { select: { statuses: { where: { status: "COMPLETED" }, select: { studentId: true } } } },
+    },
     orderBy: { name: "asc" },
   });
 
@@ -44,6 +63,12 @@ export default async function ClassesPage() {
                 {c.teacher ? ` · ${c.teacher.name}` : ""}
                 {user.role === "SUPER_ADMIN" ? ` · ${c.center.name}` : ""}
               </p>
+              {c.progressIndicators.length > 0 && (
+                <p className="mt-1 text-xs font-semibold text-primary-dark">
+                  {c.progressIndicators.length} progress indicator{c.progressIndicators.length === 1 ? "" : "s"}
+                  {c.students.length > 0 && ` · ${indicatorCompletion(c)}% completed by students`}
+                </p>
+              )}
               <div className="mt-3">
                 <Link
                   href={`/attendance?classId=${c.id}`}

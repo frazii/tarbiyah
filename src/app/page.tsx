@@ -49,9 +49,6 @@ export default async function Home() {
           <Link href="/login" className={btnPrimary}>
             Sign in to your center
           </Link>
-          <Link href="/qibla" className={btnGhost}>
-            Qibla locator
-          </Link>
         </div>
       </section>
 
@@ -80,7 +77,7 @@ export default async function Home() {
       </section>
 
       {/* Roles */}
-      <section className="border-t border-line bg-mist/50 px-4 py-14 sm:px-6">
+      <section className="border-t border-line bg-mist px-4 py-14 sm:px-6">
         <div className="mx-auto grid max-w-5xl gap-6 text-center sm:grid-cols-3">
           <div>
             <h3 className="font-display text-lg text-primary">For administrators</h3>
@@ -106,8 +103,8 @@ export default async function Home() {
         </div>
       </section>
 
-      <footer className="px-4 py-8 text-center text-xs text-ink-soft">
-        <span className="font-arabic text-sm text-gold" dir="rtl">
+      <footer className="bg-shell px-4 py-8 text-center text-xs text-shell-muted">
+        <span className="font-arabic text-sm text-gold-bright" dir="rtl">
           رَبِّ زِدْنِي عِلْمًا
         </span>
         <span className="mx-2">·</span>

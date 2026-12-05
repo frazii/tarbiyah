@@ -4,8 +4,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
-import { createSession, destroySession, requireUser, requireRole, isAdmin, isStaff } from "./auth";
+import {
+  createSession, destroySession, requireUser, requireRole, isAdmin, isStaff, canManageClassIndicators,
+} from "./auth";
 import { contrastWithWhite } from "./branding";
+import { INDICATOR_STATUSES, INDICATOR_TYPES } from "./constants";
 
 // ---------- Auth ----------
 
@@ -86,6 +89,121 @@ export async function createClass(formData: FormData) {
   });
   revalidatePath("/classes");
   redirect("/classes");
+}
+
+// ---------- Course progress indicators ----------
+
+/** The class's own teacher, its center's admins, or a super admin — see canManageClassIndicators. */
+async function requireIndicatorManager(classId: string) {
+  const user = await requireUser();
+  const cls = await prisma.classRoom.findUnique({ where: { id: classId } });
+  if (!cls || !canManageClassIndicators(user, cls)) redirect("/classes");
+  return { user, cls };
+}
+
+export async function createProgressIndicator(formData: FormData) {
+  const classId = String(formData.get("classId") ?? "");
+  const { user } = await requireIndicatorManager(classId);
+  const { valid, data } = parseIndicatorFields(formData);
+  if (!valid) redirect(`/classes/${classId}?indicator=invalid`);
+  const created = await prisma.progressIndicator.create({
+    data: { ...data, classId, createdById: user.id },
+  });
+  revalidatePath(`/classes/${classId}`);
+  redirect(`/classes/${classId}?type=${created.type}#indicator-${created.id}`);
+}
+
+function parseIndicatorFields(formData: FormData) {
+  const title = String(formData.get("title") ?? "").trim().slice(0, 120);
+  const description = String(formData.get("description") ?? "").trim().slice(0, 500) || null;
+  const type = String(formData.get("type") ?? "");
+  const valid = !!title && (INDICATOR_TYPES as readonly string[]).includes(type);
+  return { valid, data: { title, description, type } };
+}
+
+/** Fix an indicator's title, type or details. Students' statuses are kept. */
+export async function updateProgressIndicator(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const indicator = await prisma.progressIndicator.findUnique({ where: { id } });
+  if (!indicator) redirect("/classes");
+  await requireIndicatorManager(indicator.classId);
+  const editPath = `/classes/${indicator.classId}/indicators/${id}`;
+  const { valid, data } = parseIndicatorFields(formData);
+  if (!valid) redirect(`${editPath}?error=invalid`);
+  await prisma.progressIndicator.update({ where: { id }, data });
+  revalidatePath(`/classes/${indicator.classId}`);
+  redirect(`/classes/${indicator.classId}?indicator=updated#indicator-${id}`);
+}
+
+/** Delete an indicator and (by cascade) every student's status on it. Requires explicit confirmation. */
+export async function deleteProgressIndicator(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const indicator = await prisma.progressIndicator.findUnique({ where: { id } });
+  if (!indicator) redirect("/classes");
+  await requireIndicatorManager(indicator.classId);
+  if (formData.get("confirm") !== "on") {
+    redirect(`/classes/${indicator.classId}/indicators/${id}?error=confirm`);
+  }
+  await prisma.progressIndicator.delete({ where: { id } });
+  revalidatePath(`/classes/${indicator.classId}`);
+  redirect(`/classes/${indicator.classId}?indicator=deleted`);
+}
+
+/**
+ * Save per-student statuses for one indicator — a "roll" of the class roster.
+ * Form: id (indicator), studentId[] (roster as rendered), status_<studentId>
+ * (PENDING | COMPLETED), note_<studentId> (optional, kept with a completion only),
+ * or markAll=1 to complete it for every listed student. Only students currently
+ * enrolled in the indicator's class are touched, and rows whose status and note are
+ * unchanged are left alone so the original completion date and marker are kept.
+ */
+export async function saveIndicatorStatuses(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const indicator = await prisma.progressIndicator.findUnique({ where: { id } });
+  if (!indicator) redirect("/classes");
+  const { user } = await requireIndicatorManager(indicator.classId);
+
+  const markAll = formData.get("markAll") === "1";
+  const submitted = formData.getAll("studentId").map(String);
+  const roster = await prisma.student.findMany({
+    where: { id: { in: submitted }, classId: indicator.classId },
+    select: { id: true, indicatorStatuses: { where: { indicatorId: id } } },
+  });
+
+  for (const student of roster) {
+    const status = markAll ? "COMPLETED" : String(formData.get(`status_${student.id}`) ?? "");
+    if (!(INDICATOR_STATUSES as readonly string[]).includes(status)) continue;
+    const existing = student.indicatorStatuses[0];
+    const note =
+      status === "COMPLETED"
+        ? String(formData.get(`note_${student.id}`) ?? "").trim().slice(0, 300) || null
+        : null; // a note belongs to a completion; clearing the status clears it
+    if (status === (existing?.status ?? "PENDING")) {
+      // Status unchanged — only a completed student's note may have been edited.
+      if (existing && status === "COMPLETED" && note !== existing.note) {
+        await prisma.studentIndicatorStatus.update({
+          where: { id: existing.id },
+          data: { note, markedById: user.id },
+        });
+      }
+      continue;
+    }
+    const data = {
+      status,
+      note,
+      completedAt: status === "COMPLETED" ? new Date() : null,
+      markedById: user.id,
+    };
+    await prisma.studentIndicatorStatus.upsert({
+      where: { indicatorId_studentId: { indicatorId: id, studentId: student.id } },
+      create: { indicatorId: id, studentId: student.id, ...data },
+      update: data,
+    });
+  }
+  revalidatePath(`/classes/${indicator.classId}`);
+  const tab = String(formData.get("tab") ?? "");
+  const tabQs = (INDICATOR_TYPES as readonly string[]).includes(tab) ? `&type=${tab}` : "";
+  redirect(`/classes/${indicator.classId}?saved=${id}${tabQs}#indicator-${id}`);
 }
 
 // ---------- Attendance ----------

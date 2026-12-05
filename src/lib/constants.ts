@@ -41,6 +41,27 @@ export const GRADE_LABELS: Record<Grade, string> = {
 export const BEHAVIOR_TYPES = ["POSITIVE", "NEUTRAL", "NEGATIVE"] as const;
 export type BehaviorType = (typeof BEHAVIOR_TYPES)[number];
 
+export const INDICATOR_TYPES = ["MILESTONE", "ACHIEVEMENT", "SKILL", "GOAL"] as const;
+export type IndicatorType = (typeof INDICATOR_TYPES)[number];
+
+export const INDICATOR_TYPE_LABELS: Record<IndicatorType, string> = {
+  MILESTONE: "Milestone",
+  ACHIEVEMENT: "Achievement",
+  SKILL: "Skill",
+  GOAL: "Goal",
+};
+
+/** Plural labels for the type tabs on class pages and student profiles. */
+export const INDICATOR_TYPE_PLURALS: Record<IndicatorType, string> = {
+  MILESTONE: "Milestones",
+  ACHIEVEMENT: "Achievements",
+  SKILL: "Skills",
+  GOAL: "Goals",
+};
+
+export const INDICATOR_STATUSES = ["PENDING", "COMPLETED"] as const;
+export type IndicatorStatus = (typeof INDICATOR_STATUSES)[number];
+
 export const AUDIENCES = ["ALL", "PARENTS", "TEACHERS"] as const;
 
 // AlAdhan prayer-time calculation methods (subset)

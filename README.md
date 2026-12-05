@@ -15,6 +15,7 @@ See [docs/DISCOVERY.md](docs/DISCOVERY.md) for the R&D on School Bytes and how e
 - **Absence notices & calendar** — parents report upcoming absences (date range + reason); the roll pre-fills *Excused* with the reason, and each student profile shows a month calendar of attendance
 - **Fees** — invoices per student, parent "pay now" (demo), admin payment recording, outstanding totals
 - **Progress** — hifz by surah/ayah, tilawah, Islamic studies and Arabic grades, shared with parents
+- **Course progress indicators** — the class teacher (or a center/super admin, to correct or cover) sets, edits and deletes milestones, achievements, skills and goals for a class and marks each student pending → completed with an optional note; type tabs separate indicators, and parents see their child's status on the profile plus glowing achievement cards on their dashboard; admins see every class
 - **Akhlaq / behaviour notes** — positive, neutral, negative records
 - **Announcements** — center-wide notices with audience targeting (all / parents / teachers)
 - **Events & permission slips** — parents respond per child; staff track responses

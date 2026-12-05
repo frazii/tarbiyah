@@ -7,7 +7,7 @@ import { SideNav } from "./SideNav";
 import { Star8 } from "./ui";
 import { brandStyle } from "@/lib/branding";
 
-export type NavItem = { href: string; label: string; icon: string; arabic?: string };
+export type NavItem = { href: string; label: string; icon: string };
 
 export function navForRole(role: string): NavItem[] {
   const base: NavItem[] = [{ href: "/dashboard", label: "Dashboard", icon: "home" }];
@@ -25,10 +25,7 @@ export function navForRole(role: string): NavItem[] {
     { href: "/events", label: "Events", icon: "events" },
     { href: "/fees", label: "Fees", icon: "fees" },
   ];
-  const utilities: NavItem[] = [
-    { href: "/prayer-times", label: "Prayer Times", icon: "prayer", arabic: "الأذان" },
-    { href: "/qibla", label: "Qibla Locator", icon: "qibla", arabic: "القبلة" },
-  ];
+  const utilities: NavItem[] = [{ href: "/prayer-times", label: "Prayer Times", icon: "prayer" }];
   const admin: NavItem[] = [{ href: "/admin", label: "Administration", icon: "admin" }];
 
   if (role === "PARENT") return [...base, ...parent, ...utilities];
@@ -45,18 +42,31 @@ export function navForRole(role: string): NavItem[] {
   return [...base, ...staff, ...utilities, ...admin];
 }
 
-export function Brand() {
+/** Center identity in the top bar — the center's own logo and name, linking home. */
+export function CenterMark({ center }: { center: CurrentUser["center"] }) {
+  const name = center ? center.name : "All centers";
+  const initials = name
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
-    <Link href="/dashboard" className="flex items-center gap-2.5">
-      <span className="arch flex h-9 w-8 items-end justify-center bg-primary pb-1.5 text-white">
-        <Star8 className="h-3.5 w-3.5" />
-      </span>
-      <span>
-        <span className="block font-display text-lg leading-tight text-ink">Tarbiyah</span>
-        <span className="block font-arabic text-xs leading-none text-gold" dir="rtl">
-          تربية
+    <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
+      {center?.logoData ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={center.logoData}
+          alt=""
+          className="h-9 w-9 shrink-0 rounded-lg border border-line bg-white object-contain"
+        />
+      ) : (
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-bold text-primary">
+          {initials}
         </span>
-      </span>
+      )}
+      <span className="truncate font-display text-lg leading-tight text-ink">{name}</span>
     </Link>
   );
 }
@@ -75,24 +85,13 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
       {/* Top bar */}
       <header className="sticky top-0 z-40 border-b border-line bg-white">
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="lg:hidden">
               <MobileNav nav={nav} userLine={`${user.name} — ${ROLE_LABELS[user.role as Role]}`} />
             </div>
-            <Brand />
+            <CenterMark center={user.center} />
           </div>
-          <div className="hidden items-center gap-2 text-sm text-ink-soft sm:flex">
-            {user.center?.logoData && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={user.center.logoData}
-                alt={`${user.center.name} logo`}
-                className="h-8 w-8 rounded-lg border border-line bg-white object-contain"
-              />
-            )}
-            <span className="font-semibold text-ink">{user.center ? user.center.name : "All centers"}</span>
-          </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <div className="hidden text-right sm:block">
               <p className="text-sm font-semibold leading-tight text-ink">{user.name}</p>
               <p className="text-xs leading-tight text-ink-soft">{ROLE_LABELS[user.role as Role]}</p>
@@ -110,19 +109,24 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
       </header>
 
       <div className="flex min-h-0 flex-1">
-        {/* Desktop sidebar */}
-        <aside className="hidden w-60 shrink-0 border-r border-line bg-white lg:block">
+        {/* Desktop sidebar — the dark tonal anchor */}
+        <aside className="hidden w-60 shrink-0 bg-shell lg:block">
           <SideNav nav={nav} />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col bg-mist/40">
+        <div className="flex min-w-0 flex-1 flex-col bg-mist">
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
-          <footer className="border-t border-line px-4 py-4 text-center text-xs text-ink-soft">
-            <span className="font-arabic text-sm text-gold" dir="rtl">
-              رَبِّ زِدْنِي عِلْمًا
+          <footer className="bg-shell px-4 py-4 text-center text-xs text-shell-muted">
+            <span className="inline-flex items-center gap-2">
+              Powered by
+              <span className="arch flex h-5 w-4 items-end justify-center bg-shell-raise pb-0.5 text-shell-text">
+                <Star8 className="h-2 w-2" />
+              </span>
+              <span className="font-display text-sm text-shell-text">Tarbiyah</span>
+              <span className="font-arabic text-xs text-gold-bright" dir="rtl">
+                تربية
+              </span>
             </span>
-            <span className="mx-2">·</span>
-            &ldquo;My Lord, increase me in knowledge&rdquo; — Ta-Ha 114
           </footer>
         </div>
       </div>

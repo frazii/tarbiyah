@@ -16,6 +16,8 @@ async function main() {
   await prisma.permissionResponse.deleteMany();
   await prisma.behaviorNote.deleteMany();
   await prisma.progressRecord.deleteMany();
+  await prisma.studentIndicatorStatus.deleteMany();
+  await prisma.progressIndicator.deleteMany();
   await prisma.attendanceRecord.deleteMany();
   await prisma.invoice.deleteMany();
   await prisma.announcement.deleteMany();
@@ -209,6 +211,31 @@ async function main() {
   await prisma.progressRecord.create({
     data: { date: dateISO(-3), type: "ISLAMIC_STUDIES", grade: "EXCELLENT", notes: "Seerah quiz: 19/20.", studentId: sumayyah.id, teacherId: ustadhaMaryam.id },
   });
+
+  // Course progress indicators (class teacher owns them), each marked per student
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const indicator = (classId: string, createdById: string, type: string, title: string, description?: string) =>
+    prisma.progressIndicator.create({ data: { classId, createdById, type, title, description } });
+  const complete = (indicatorId: string, studentId: string, markedById: string, days: number, note?: string) =>
+    prisma.studentIndicatorStatus.create({
+      data: { indicatorId, studentId, markedById, status: "COMPLETED", completedAt: daysAgo(days), note },
+    });
+
+  const naba = await indicator(hifz1.id, ustadhAhmad.id, "MILESTONE", "Memorise Surah An-Naba to An-Nazi'at");
+  const abasa = await indicator(hifz1.id, ustadhAhmad.id, "GOAL", "Memorise Surah Abasa to Al-Inshiqaq", "Target for end of term.");
+  await indicator(hifz1.id, ustadhAhmad.id, "MILESTONE", "Complete Juz Amma", "All 37 surahs memorised and revised.");
+  await complete(naba.id, zayd.id, ustadhAhmad.id, 8, "Recited from memory with excellent tajweed, mashallah.");
+  await complete(naba.id, hamza.id, ustadhAhmad.id, 5);
+  await complete(abasa.id, zayd.id, ustadhAhmad.id, 1);
+
+  const makharij = await indicator(tajweed.id, ustadhaMaryam.id, "SKILL", "Makharij al-huruf — articulation points");
+  await indicator(tajweed.id, ustadhaMaryam.id, "GOAL", "Complete Chapter 3: Noon Sakinah & Tanween", "Idhar, idgham, iqlab and ikhfa.");
+  await complete(makharij.id, ruqayyah.id, ustadhaMaryam.id, 14, "Clear articulation of the throat letters.");
+
+  const seerah = await indicator(islamicStudies.id, ustadhaMaryam.id, "ACHIEVEMENT", "Seerah unit quiz passed");
+  await complete(seerah.id, sumayyah.id, ustadhaMaryam.id, 3);
+
+  await indicator(quranFalah.id, ustadhBilal.id, "MILESTONE", "Finish Qaidah book 1");
 
   // Behaviour
   await prisma.behaviorNote.create({

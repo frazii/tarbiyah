@@ -130,6 +130,33 @@ Priority: **P0** = must have (MVP), **P1** = should have, **P2** = later.
   (Mumtaz / Jayyid / Maqbul / Needs Improvement), notes.
 - **FR-22 (P0)** Parents see progress on the child's profile; staff see a center-wide
   recent-progress feed.
+- **FR-22a (P0)** Course progress indicators (shipped 15 Nov 2026): a class's own teacher
+  adds progress indicators on the class page — type **Milestone / Achievement / Skill /
+  Goal**, a title (e.g. "Complete Chapter 3") and optional details. Each indicator is
+  defined once per class but its status is tracked **per student**: the teacher opens a
+  roll for the indicator and sets each enrolled student **Pending / Completed** (or uses
+  "Mark everyone completed"); the completion date is recorded and kept when re-saving
+  unchanged. Indicators are created and students marked by the class's teacher, and —
+  so a teacher's mistakes or leave never block changes — by any **center admin** of that
+  center or the **super admin** (any center), including classes with no teacher assigned
+  (decided 15 Nov 2026). Rules are enforced server-side; students not enrolled in the
+  class are ignored. The same people can **edit** an indicator's title, type and details
+  (students' statuses are kept) or **delete** it after an explicit confirmation that
+  states how many students' completions will be lost (deletion removes every student's
+  status on it; an indicator on the wrong class is fixed by deleting and re-adding it).
+  When marking a student completed the teacher can attach a short **note** (e.g.
+  "Recited with excellent tajweed"), editable later and cleared if the student is set
+  back to pending; the note is shown to staff and to the child's parent. Class pages and
+  the profile's course-progress card separate indicators with **type tabs** (All /
+  Milestones / Achievements / Skills / Goals, with counts; plain links so they work
+  without JS). Completed indicators are celebrated on the **parent dashboard**: a
+  prominent "Achievements" band of gold-glow cards (child, indicator, class, date,
+  teacher's note; gentle animated halo honouring prefers-reduced-motion) linking to the
+  child's profile. Each student's status records who last marked it, shown to staff
+  on the class page so overrides are visible. Other teachers in the center see
+  per-indicator "X of N students completed" and each student's status read-only; the
+  class list shows overall completion. Parents see their own child's status on each indicator of the child's
+  class, with a completion bar, on the child's profile.
 - **FR-23 (P1)** Hifz completion visualisation (juz'/surah coverage map) and printable
   term reports.
 
@@ -206,6 +233,7 @@ Priority: **P0** = must have (MVP), **P1** = should have, **P2** = later.
 | Parent absence notices + roll integration + calendar (FR-16a–c) | ✅ Shipped & verified E2E (9 Jul 2026) |
 | Fees: issue, pay (demo), record, overdue (FR-17–19) | ✅ Shipped & verified E2E |
 | Progress + behaviour (FR-21, 22, 24) | ✅ Shipped |
+| Course progress indicators (FR-22a) | ✅ Shipped & verified E2E (15 Nov 2026) |
 | Announcements with audiences (FR-25) | ✅ Shipped |
 | Events + permission slips + tally (FR-27–29) | ✅ Shipped & verified E2E |
 | Adhan timings, Qibla locator (FR-31–34) | ✅ Shipped & verified E2E |

@@ -23,8 +23,12 @@ calligraphy accents in brass gold. UI copy plain and directive, sentence case,
 occasional transliterated Islamic vocabulary (hifz, akhlaq) used naturally.
 
 ## Visual constraints (user-mandated)
-- White/light surfaces; palette is a mix of **emerald green** (primary, #046A38 family)
-  and **blue** (secondary, #1B5FA8 family); brass gold reserved for Arabic calligraphy.
+- Light content surfaces balanced against a dark tonal anchor: a three-step ladder of
+  deep-emerald shell (sidebar, drawer, footers) → mist canvas → white cards/top bar.
+  Not a dark theme — content stays light; the dark shell frames it.
+- Palette is a mix of **emerald green** (primary, #046A38 family) and **blue**
+  (secondary, #1B5FA8 family); brass gold reserved for Arabic calligraphy
+  (gold-bright variant on dark surfaces).
 - Overall layout intentionally mirrors School Bytes' portal: white top bar, icon
   sidebar, module tile grid, card/table content. Do not redesign this structure.
 - Mobile responsiveness is a hard requirement.

@@ -64,3 +64,18 @@ export function isStaff(user: { role: string }) {
 export function isAdmin(user: { role: string }) {
   return ["SUPER_ADMIN", "ADMIN"].includes(user.role);
 }
+
+/**
+ * Who may create a class's progress indicators and mark students against them:
+ * the class's own teacher, any admin of the class's center, or a super admin.
+ * Admins can override so changes aren't blocked when a teacher errs or is on leave.
+ */
+export function canManageClassIndicators(
+  user: { id: string; role: string; centerId: string | null },
+  cls: { teacherId: string | null; centerId: string }
+) {
+  if (user.role === "SUPER_ADMIN") return true;
+  if (cls.centerId !== user.centerId) return false;
+  if (user.role === "ADMIN") return true;
+  return user.role === "TEACHER" && cls.teacherId === user.id;
+}
