@@ -29,6 +29,7 @@ model Center {
   announcements Announcement[]
   events        Event[]
   invoices      Invoice[]
+  indicatorTemplates IndicatorTemplate[]
 }
 
 model User {
@@ -51,6 +52,7 @@ model User {
   absenceNotices      AbsenceNotice[]      @relation("AbsenceSubmitter")
   progressIndicators  ProgressIndicator[]  @relation("IndicatorCreator")
   indicatorMarks      StudentIndicatorStatus[] @relation("IndicatorMarker")
+  indicatorTemplates  IndicatorTemplate[]      @relation("TemplateCreator")
 }
 
 model Session {
@@ -200,10 +202,51 @@ model ProgressIndicator {
   createdById String
   createdBy   User      @relation("IndicatorCreator", fields: [createdById], references: [id])
   createdAt   DateTime  @default(now())
+  // The library template this indicator was copied from, if any. Display/traceability
+  // only — editing the template never changes the class's copy, and deleting the
+  // template just clears this link.
+  sourceTemplateId String?
+  sourceTemplate   IndicatorTemplate? @relation(fields: [sourceTemplateId], references: [id], onDelete: SetNull)
 
   statuses StudentIndicatorStatus[]
 
   @@index([classId])
+  @@index([sourceTemplateId])
+}
+
+// A center's reusable, named set of progress indicators (e.g. "Juz Amma hifz track").
+// Center admins maintain the library; applying a template to a class copies its items
+// into ordinary ProgressIndicator rows (see ProgressIndicator.sourceTemplateId).
+// Name is unique per center, case-insensitively — enforced in app code (SQLite).
+model IndicatorTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  centerId    String
+  center      Center   @relation(fields: [centerId], references: [id])
+  createdById String
+  createdBy   User     @relation("TemplateCreator", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items             IndicatorTemplateItem[]
+  appliedIndicators ProgressIndicator[]
+
+  @@index([centerId])
+}
+
+// One indicator definition inside a template — same fields as a class indicator,
+// plus its position in the template's order.
+model IndicatorTemplateItem {
+  id          String            @id @default(cuid())
+  type        String // MILESTONE | ACHIEVEMENT | SKILL | GOAL
+  title       String
+  description String?
+  position    Int
+  templateId  String
+  template    IndicatorTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([templateId, position])
 }
 
 // One student's status on one progress indicator, marked by the class teacher.

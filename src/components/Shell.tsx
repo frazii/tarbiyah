@@ -19,6 +19,7 @@ export function navForRole(role: string): NavItem[] {
     { href: "/announcements", label: "Announcements", icon: "announcements" },
     { href: "/events", label: "Events", icon: "events" },
     { href: "/progress", label: "Progress", icon: "progress" },
+    { href: "/library", label: "Indicator library", icon: "library" },
   ];
   const parent: NavItem[] = [
     { href: "/announcements", label: "Announcements", icon: "announcements" },

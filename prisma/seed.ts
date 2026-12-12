@@ -18,6 +18,8 @@ async function main() {
   await prisma.progressRecord.deleteMany();
   await prisma.studentIndicatorStatus.deleteMany();
   await prisma.progressIndicator.deleteMany();
+  await prisma.indicatorTemplateItem.deleteMany();
+  await prisma.indicatorTemplate.deleteMany(); // references center + creator, so before users/centers
   await prisma.attendanceRecord.deleteMany();
   await prisma.invoice.deleteMany();
   await prisma.announcement.deleteMany();
@@ -61,7 +63,7 @@ async function main() {
   const adminNoor = await prisma.user.create({
     data: { name: "Br. Yusuf Rahman", email: "admin@alnoor.example", passwordHash: hash, role: "ADMIN", centerId: alNoor.id },
   });
-  await prisma.user.create({
+  const adminFalah = await prisma.user.create({
     data: { name: "Sr. Khadijah Omar", email: "admin@alfalah.example", passwordHash: hash, role: "ADMIN", centerId: alFalah.id },
   });
 
@@ -223,19 +225,96 @@ async function main() {
 
   const naba = await indicator(hifz1.id, ustadhAhmad.id, "MILESTONE", "Memorise Surah An-Naba to An-Nazi'at");
   const abasa = await indicator(hifz1.id, ustadhAhmad.id, "GOAL", "Memorise Surah Abasa to Al-Inshiqaq", "Target for end of term.");
-  await indicator(hifz1.id, ustadhAhmad.id, "MILESTONE", "Complete Juz Amma", "All 37 surahs memorised and revised.");
+  const juzAmma = await indicator(hifz1.id, ustadhAhmad.id, "MILESTONE", "Complete Juz Amma", "All 37 surahs memorised and revised.");
   await complete(naba.id, zayd.id, ustadhAhmad.id, 8, "Recited from memory with excellent tajweed, mashallah.");
   await complete(naba.id, hamza.id, ustadhAhmad.id, 5);
   await complete(abasa.id, zayd.id, ustadhAhmad.id, 1);
 
   const makharij = await indicator(tajweed.id, ustadhaMaryam.id, "SKILL", "Makharij al-huruf — articulation points");
-  await indicator(tajweed.id, ustadhaMaryam.id, "GOAL", "Complete Chapter 3: Noon Sakinah & Tanween", "Idhar, idgham, iqlab and ikhfa.");
+  const chapter3 = await indicator(tajweed.id, ustadhaMaryam.id, "GOAL", "Complete Chapter 3: Noon Sakinah & Tanween", "Idhar, idgham, iqlab and ikhfa.");
   await complete(makharij.id, ruqayyah.id, ustadhaMaryam.id, 14, "Clear articulation of the throat letters.");
 
   const seerah = await indicator(islamicStudies.id, ustadhaMaryam.id, "ACHIEVEMENT", "Seerah unit quiz passed");
   await complete(seerah.id, sumayyah.id, ustadhaMaryam.id, 3);
 
-  await indicator(quranFalah.id, ustadhBilal.id, "MILESTONE", "Finish Qaidah book 1");
+  const qaidah1 = await indicator(quranFalah.id, ustadhBilal.id, "MILESTONE", "Finish Qaidah book 1");
+
+  // Indicator template library (center-level). Templates A, B and E were built from the
+  // classes' existing indicators, so those indicators are linked back to them (used by 1
+  // class each). Template D was applied to two Al-Noor classes (used by 2 classes); its
+  // copies start as Pending for every student.
+  type Item = { type: string; title: string; description?: string | null };
+  const fromIndicator = (i: { type: string; title: string; description: string | null }): Item => ({
+    type: i.type, title: i.title, description: i.description,
+  });
+  const template = (centerId: string, createdById: string, name: string, description: string, items: Item[]) =>
+    prisma.indicatorTemplate.create({
+      data: {
+        name, description, centerId, createdById,
+        items: { create: items.map((it, position) => ({ type: it.type, title: it.title, description: it.description ?? null, position })) },
+      },
+      include: { items: { orderBy: { position: "asc" } } },
+    });
+  const link = (templateId: string, indicatorIds: string[]) =>
+    prisma.progressIndicator.updateMany({ where: { id: { in: indicatorIds } }, data: { sourceTemplateId: templateId } });
+
+  // A — Juz Amma hifz track (Hifz Level 1)
+  const tplJuzAmma = await template(alNoor.id, adminNoor.id, "Juz Amma hifz track",
+    "Memorisation milestones for Juz Amma, from An-Naba to An-Nas.", [
+      fromIndicator(naba),
+      fromIndicator(abasa),
+      { type: "MILESTONE", title: "Memorise Surah Al-Buruj to Al-Balad" },
+      { type: "MILESTONE", title: "Memorise Surah Ash-Shams to An-Nas" },
+      { type: "SKILL", title: "Daily muraja'ah of previous sabaq", description: "Revises earlier surahs without prompting." },
+      fromIndicator(juzAmma),
+    ]);
+  await link(tplJuzAmma.id, [naba.id, abasa.id, juzAmma.id]);
+
+  // B — Tajweed foundations (Tajweed & Tilawah)
+  const tplTajweed = await template(alNoor.id, adminNoor.id, "Tajweed foundations",
+    "Core tajweed rules, practised through recitation.", [
+      fromIndicator(makharij),
+      { type: "SKILL", title: "Sifat al-huruf — letter characteristics", description: "Heavy and light letters, qalqalah." },
+      fromIndicator(chapter3),
+      { type: "GOAL", title: "Complete Chapter 4: Meem Sakinah", description: "Ikhfa, idgham and idhar shafawi." },
+      { type: "SKILL", title: "Rules of madd", description: "Natural and secondary prolongation." },
+      { type: "ACHIEVEMENT", title: "Recite Surah Al-Mulk with correct tajweed" },
+    ]);
+  await link(tplTajweed.id, [makharij.id, chapter3.id]);
+
+  // D — Akhlaq & adab in class (applied to Hifz Level 1 and Tajweed & Tilawah)
+  const tplAdab = await template(alNoor.id, adminNoor.id, "Akhlaq & adab in class",
+    "Classroom adab for any class.", [
+      { type: "GOAL", title: "Greets teachers and classmates with salam" },
+      { type: "SKILL", title: "Listens quietly during recitation practice" },
+      { type: "ACHIEVEMENT", title: "Helps a fellow student" },
+      { type: "GOAL", title: "Arrives on time with books and mushaf" },
+    ]);
+  const applyTemplate = async (tpl: typeof tplAdab, classId: string, appliedById: string) => {
+    const base = Date.now();
+    for (const [i, it] of tpl.items.entries()) {
+      await prisma.progressIndicator.create({
+        data: {
+          classId, createdById: appliedById, sourceTemplateId: tpl.id,
+          type: it.type, title: it.title, description: it.description,
+          createdAt: new Date(base + i), // keeps the template's order on the class page
+        },
+      });
+    }
+  };
+  await applyTemplate(tplAdab, hifz1.id, adminNoor.id);
+  await applyTemplate(tplAdab, tajweed.id, adminNoor.id);
+
+  // E — Qaidah foundation track (Al-Falah · Qur'an Foundation)
+  const tplQaidah = await template(alFalah.id, adminFalah.id, "Qaidah foundation track",
+    "From the Arabic letters to first reading from the mushaf.", [
+      { type: "SKILL", title: "Recognise all 28 letters in their joined forms" },
+      { type: "SKILL", title: "Read with harakat and sukun", description: "Fatha, kasra, damma." },
+      fromIndicator(qaidah1),
+      { type: "MILESTONE", title: "Finish Qaidah book 2", description: "Tanween, madd letters and shaddah." },
+      { type: "GOAL", title: "Begin reading from the mushaf", description: "Starting with Juz Amma." },
+    ]);
+  await link(tplQaidah.id, [qaidah1.id]);
 
   // Behaviour
   await prisma.behaviorNote.create({

@@ -91,3 +91,8 @@ export const SURAHS = [
   "Al-Qari'ah","At-Takathur","Al-Asr","Al-Humazah","Al-Fil","Quraysh","Al-Ma'un","Al-Kawthar","Al-Kafirun","An-Nasr",
   "Al-Masad","Al-Ikhlas","Al-Falaq","An-Nas",
 ];
+
+// Indicator template library (center-level)
+export const TEMPLATE_NAME_MAX = 80;
+export const TEMPLATE_DESCRIPTION_MAX = 300;
+export const TEMPLATE_ITEM_LIMIT = 10;

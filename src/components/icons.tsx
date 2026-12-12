@@ -27,6 +27,13 @@ const PATHS: Record<string, React.ReactNode> = {
     </>
   ),
   progress: <path d="M4 20V10M10 20V4M16 20v-9M21 20H3" />,
+  library: (
+    <>
+      <rect x="3.5" y="4" width="4.5" height="16" rx="1" />
+      <rect x="9.5" y="6.5" width="4.5" height="13.5" rx="1" />
+      <path d="M15.6 8.1l3.4-1 3 12.2-3.4.9zM3.5 8h4.5M9.5 10h4.5" />
+    </>
+  ),
   prayer: (
     <>
       <circle cx="12" cy="12" r="9" />

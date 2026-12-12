@@ -180,7 +180,7 @@ export function ClassIndicatorList({
   activeType,
 }: {
   classId: string;
-  indicators: (Indicator & { statuses: StatusRow[] })[];
+  indicators: (Indicator & { statuses: StatusRow[]; sourceTemplate?: { id: string; name: string } | null })[];
   roster: RosterStudent[];
   canManage: boolean;
   openId?: string;
@@ -215,7 +215,17 @@ export function ClassIndicatorList({
               )}
             </div>
             {ind.description && <p className="mt-0.5 text-sm text-ink-soft">{ind.description}</p>}
-            <p className="mt-1 text-xs text-ink-soft">{typeLabel(ind.type)}</p>
+            <p className="mt-1 text-xs text-ink-soft">
+              {typeLabel(ind.type)}
+              {ind.sourceTemplate && (
+                <>
+                  {" · from "}
+                  <Link href={`/library/${ind.sourceTemplate.id}`} className="font-semibold text-primary hover:underline">
+                    {ind.sourceTemplate.name}
+                  </Link>
+                </>
+              )}
+            </p>
             {roster.length > 0 && (
               <div className="mt-2 max-w-sm">
                 <CompletionBar done={done} total={roster.length} label="students completed" compact />

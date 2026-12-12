@@ -79,3 +79,34 @@ export function canManageClassIndicators(
   if (user.role === "ADMIN") return true;
   return user.role === "TEACHER" && cls.teacherId === user.id;
 }
+
+// ---------- Indicator template library ----------
+
+/** Staff (super admin, center admins, teachers) can browse their center's library; parents cannot. */
+export function canViewTemplateLibrary(user: { role: string }) {
+  return isStaff(user);
+}
+
+/**
+ * Who may create, edit and delete templates (and their items) in a center's library:
+ * that center's admins, or a super admin for any center. Teachers only browse and apply.
+ */
+export function canManageTemplates(
+  user: { role: string; centerId: string | null },
+  centerId: string
+) {
+  if (user.role === "SUPER_ADMIN") return true;
+  return user.role === "ADMIN" && user.centerId === centerId;
+}
+
+/**
+ * Who may apply a template to a class: anyone who can manage that class's indicators,
+ * and only with a template from the class's own center.
+ */
+export function canApplyTemplate(
+  user: { id: string; role: string; centerId: string | null },
+  template: { centerId: string },
+  cls: { teacherId: string | null; centerId: string }
+) {
+  return template.centerId === cls.centerId && canManageClassIndicators(user, cls);
+}
