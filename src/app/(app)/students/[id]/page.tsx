@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireUser, isStaff } from "@/lib/auth";
+import { requireUser, isAdmin, isStaff } from "@/lib/auth";
 import { createBehavior, createProgress, payInvoice, reportAbsence } from "@/lib/actions";
 import { AttendanceCalendar } from "@/components/AttendanceCalendar";
 import {
   IndicatorTypeTabs, StudentIndicatorList, activeIndicatorType,
 } from "@/components/ProgressIndicators";
 import { formatDate, formatMoney, fullName, todayISO } from "@/lib/format";
+import { ACTIVE_ENROLLMENT, HISTORY_INCLUDE, classNames, enrolmentHistory } from "@/lib/enrollment";
+import { EnrolmentHistory } from "@/components/Enrolment";
 import {
   GRADES, GRADE_LABELS, PROGRESS_TYPES, PROGRESS_TYPE_LABELS, SURAHS,
 } from "@/lib/constants";
 import {
-  Badge, Card, Field, PageHeader, attendanceTone, behaviorTone, btnPrimary, gradeTone, inputCls,
+  Badge, Card, Field, PageHeader, attendanceTone, behaviorTone, btnGhost, btnPrimary, gradeTone, inputCls,
 } from "@/components/ui";
 
 export default async function StudentPage({
@@ -29,14 +31,20 @@ export default async function StudentPage({
   const student = await prisma.student.findUnique({
     where: { id },
     include: {
-      class: {
+      enrollments: {
+        where: ACTIVE_ENROLLMENT,
+        orderBy: { class: { name: "asc" } },
         include: {
-          progressIndicators: {
-            orderBy: { createdAt: "asc" },
+          class: {
             include: {
-              statuses: {
-                where: { studentId: id },
-                select: { studentId: true, status: true, completedAt: true, note: true },
+              progressIndicators: {
+                orderBy: { createdAt: "asc" },
+                include: {
+                  statuses: {
+                    where: { studentId: id },
+                    select: { studentId: true, status: true, completedAt: true, note: true },
+                  },
+                },
               },
             },
           },
@@ -79,13 +87,46 @@ export default async function StudentPage({
     (user.role === "PARENT" && student.parentId === user.id);
   if (!canView) redirect("/dashboard");
 
+  // Full enrolment history — visible to staff of the center and to the child's parent.
+  const history = enrolmentHistory(
+    await prisma.enrollment.findMany({ where: { studentId: id }, include: HISTORY_INCLUDE })
+  );
+  const HISTORY_PREVIEW = 5;
+
+  // Classes the student has left (and not re-joined): their completed indicators stay
+  // visible as "Past classes" so achievements aren't lost on a transfer or withdrawal.
+  const activeClassIds = student.enrollments.map((e) => e.classId);
+  const endedRows = await prisma.enrollment.findMany({
+    where: { studentId: id, status: { not: "ACTIVE" }, classId: { notIn: activeClassIds } },
+    orderBy: { endedAt: "desc" },
+    include: {
+      class: {
+        include: {
+          progressIndicators: {
+            orderBy: { createdAt: "asc" },
+            where: { statuses: { some: { studentId: id, status: "COMPLETED" } } },
+            include: {
+              statuses: {
+                where: { studentId: id },
+                select: { studentId: true, status: true, completedAt: true, note: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  // Rows are newest-first, so the first row seen per class is its latest ending.
+  const pastClasses = endedRows.filter((r, i) => endedRows.findIndex((x) => x.classId === r.classId) === i);
+
   const presentCount = student.attendance.filter((a) => a.status === "PRESENT").length;
+  const activeType = activeIndicatorType(type);
 
   return (
     <div>
       <PageHeader
         title={fullName(student)}
-        subtitle={`${student.class?.name ?? "No class"} · ${student.center.name}${
+        subtitle={`${classNames(student.enrollments) ?? "Not in any class"} · ${student.center.name}${
           student.parent ? ` · Parent: ${student.parent.name}` : ""
         }`}
       />
@@ -96,6 +137,49 @@ export default async function StudentPage({
           <p className="mt-0.5 text-ink">{student.medicalNotes}</p>
         </div>
       )}
+
+      {/* Classes & enrolment — current classes and the dated history of changes */}
+      <Card className="mb-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-lg">Classes &amp; enrolment</h2>
+          {isAdmin(user) && (
+            <Link href={`/students/${student.id}/enrolment`} className={btnGhost}>
+              Manage enrolment
+            </Link>
+          )}
+        </div>
+        {student.enrollments.length > 0 ? (
+          <ul className="mb-4 flex flex-wrap gap-2" aria-label="Current classes">
+            {student.enrollments.map((e) => (
+              <li key={e.id} className="rounded-lg border border-line bg-mist px-3 py-2 text-sm">
+                {staff ? (
+                  <Link href={`/classes/${e.class.id}`} className="font-semibold hover:text-primary">
+                    {e.class.name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">{e.class.name}</span>
+                )}
+                <span className="block text-xs text-ink-soft">since {formatDate(e.startedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-4 rounded-lg bg-amber-soft px-3 py-2 text-sm text-amber">
+            Not in any class{history.length > 0 ? " — still part of the center." : "."}
+          </p>
+        )}
+        <h3 className="text-sm font-semibold">History</h3>
+        <EnrolmentHistory events={history.slice(0, HISTORY_PREVIEW)} />
+        {history.length > HISTORY_PREVIEW && (
+          <details className="group">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:underline [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Show all {history.length} changes</span>
+              <span className="hidden group-open:inline">Show fewer</span>
+            </summary>
+            <EnrolmentHistory events={history.slice(HISTORY_PREVIEW)} />
+          </details>
+        )}
+      </Card>
 
       {/* Attendance calendar + absence reporting */}
       <Card className="mb-4">
@@ -204,32 +288,77 @@ export default async function StudentPage({
         </Card>
       </div>
 
-      {/* Course progress indicators (created and marked by the class teacher) */}
-      {student.class && (
+      {/* Course progress — a section per current class, then completed work from past classes */}
+      {(student.enrollments.length > 0 || pastClasses.length > 0) && (
         <Card className="mt-4">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display text-lg">
-              Course progress <span className="text-sm text-ink-soft">· {student.class.name}</span>
-            </h2>
-            {staff && (
-              <Link href={`/classes/${student.class.id}`} className="text-sm font-semibold text-primary hover:underline">
-                View class
-              </Link>
-            )}
-          </div>
+          <h2 className="mb-3 font-display text-lg">Course progress</h2>
           <IndicatorTypeTabs
-            indicators={student.class.progressIndicators}
-            active={activeIndicatorType(type)}
+            indicators={[
+              ...student.enrollments.flatMap((e) => e.class.progressIndicators),
+              ...pastClasses.flatMap((r) => r.class.progressIndicators),
+            ]}
+            active={activeType}
             hrefBase={`/students/${student.id}`}
             extraParams={month !== todayISO().slice(0, 7) ? { month } : {}}
           />
-          <StudentIndicatorList
-            indicators={
-              activeIndicatorType(type)
-                ? student.class.progressIndicators.filter((i) => i.type === activeIndicatorType(type))
-                : student.class.progressIndicators
-            }
-          />
+          <div className="divide-y divide-line">
+            {student.enrollments.map(({ class: cls }) => (
+              <section key={cls.id} aria-label={`Course progress: ${cls.name}`} className="py-3 first:pt-1 last:pb-0">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-primary-dark">{cls.name}</h3>
+                  {staff && (
+                    <Link href={`/classes/${cls.id}`} className="text-sm font-semibold text-primary hover:underline">
+                      View class
+                    </Link>
+                  )}
+                </div>
+                <StudentIndicatorList
+                  indicators={
+                    activeType
+                      ? cls.progressIndicators.filter((i) => i.type === activeType)
+                      : cls.progressIndicators
+                  }
+                  emptyText={
+                    activeType && cls.progressIndicators.length > 0
+                      ? "No indicators of this type for this class."
+                      : undefined
+                  }
+                />
+              </section>
+            ))}
+          </div>
+
+          {pastClasses.length > 0 && (
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="font-display text-base">Past classes</h3>
+              <p className="mb-2 text-xs text-ink-soft">Completed work from classes {student.firstName} has left.</p>
+              <div className="divide-y divide-line">
+                {pastClasses.map((r) => {
+                  const done = activeType
+                    ? r.class.progressIndicators.filter((i) => i.type === activeType)
+                    : r.class.progressIndicators;
+                  return (
+                    <section key={r.classId} aria-label={`Past class: ${r.class.name}`} className="py-3">
+                      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className="text-sm font-semibold">{r.class.name}</h4>
+                        <span className="text-xs text-ink-soft">
+                          {r.status === "TRANSFERRED" ? "Transferred" : "Withdrawn"}
+                          {r.endedAt && ` ${formatDate(r.endedAt)}`}
+                        </span>
+                      </div>
+                      {done.length === 0 ? (
+                        <p className="text-sm text-ink-soft">
+                          {activeType ? "No completed indicators of this type." : "No completed indicators."}
+                        </p>
+                      ) : (
+                        <StudentIndicatorList indicators={done} hideProgress />
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </Card>
       )}
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireUser, isStaff } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
+import { ACTIVE_ENROLLMENT, classNames, recentChangeCutoff } from "@/lib/enrollment";
 import { PrayerTimes } from "@/components/PrayerTimes";
 import { payInvoice, respondPermission } from "@/lib/actions";
 import { formatDate, formatDateTime, formatMoney, fullName } from "@/lib/format";
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
     const children = await prisma.student.findMany({
       where: { parentId: user.id },
       include: {
-        class: true,
+        enrollments: { where: ACTIVE_ENROLLMENT, include: { class: true } },
         attendance: { orderBy: { date: "desc" }, take: 3 },
         invoices: { where: { status: "PENDING" }, orderBy: { dueDate: "asc" } },
         progress: { orderBy: { createdAt: "desc" }, take: 2 },
@@ -41,17 +42,25 @@ export default async function DashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 3,
     });
-    // Completed course-progress indicators across the children — celebrated up top.
-    const achievements = (
-      await prisma.studentIndicatorStatus.findMany({
-        where: { status: "COMPLETED", student: { parentId: user.id } },
-        include: { student: true, indicator: { include: { class: true } } },
-        orderBy: { completedAt: "desc" },
-        take: 12,
-      })
-    )
-      .filter((a) => a.student.classId === a.indicator.classId) // current class only
-      .slice(0, 6);
+    const activeClassIds = new Set(children.flatMap((c) => c.enrollments.map((e) => `${c.id}:${e.classId}`)));
+    // Completed course-progress indicators across the children — celebrated up top. Work
+    // from a class the child has since left still counts; it is labelled "former class".
+    const achievements = await prisma.studentIndicatorStatus.findMany({
+      where: { status: "COMPLETED", student: { parentId: user.id } },
+      include: { student: true, indicator: { include: { class: true } } },
+      orderBy: { completedAt: "desc" },
+      take: 6,
+    });
+    // Recent transfers / withdrawals (RECENT_CHANGE_DAYS), shown on each child's card.
+    const recentChanges = await prisma.enrollment.findMany({
+      where: {
+        student: { parentId: user.id },
+        status: { in: ["TRANSFERRED", "WITHDRAWN"] },
+        endedAt: { gte: recentChangeCutoff() },
+      },
+      include: { class: true, transferredTo: { include: { class: true } } },
+      orderBy: { endedAt: "desc" },
+    });
 
     return (
       <div>
@@ -76,6 +85,7 @@ export default async function DashboardPage() {
                       </p>
                       <p className="mt-0.5 text-xs text-ink-soft">
                         {a.indicator.class.name}
+                        {!activeClassIds.has(`${a.studentId}:${a.indicator.classId}`) && " · former class"}
                         {a.completedAt && ` · ${formatDate(a.completedAt)}`}
                       </p>
                       {a.note && <p className="mt-1 text-xs italic text-ink-soft">&ldquo;{a.note}&rdquo;</p>}
@@ -108,12 +118,22 @@ export default async function DashboardPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="font-display text-lg">{fullName(child)}</p>
-                  <p className="text-sm text-ink-soft">{child.class?.name ?? "Not enrolled in a class"}</p>
+                  <p className="text-sm text-ink-soft">{classNames(child.enrollments) ?? "Not in any class"}</p>
                 </div>
                 <Link href={`/students/${child.id}`} className="text-sm font-semibold text-primary hover:underline">
                   View
                 </Link>
               </div>
+              {recentChanges
+                .filter((r) => r.studentId === child.id)
+                .map((r) => (
+                  <p key={r.id} className="mt-2 rounded-lg bg-secondary-soft px-3 py-1.5 text-xs text-secondary-dark">
+                    {r.status === "TRANSFERRED" && r.transferredTo
+                      ? `Transferred from ${r.class.name} to ${r.transferredTo.class.name}`
+                      : `Withdrawn from ${r.class.name}`}
+                    {r.endedAt && ` on ${formatDate(r.endedAt)}`}
+                  </p>
+                ))}
               {child.attendance.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {child.attendance.map((a) => (
@@ -238,7 +258,7 @@ export default async function DashboardPage() {
   const myClasses = isStaff(user)
     ? await prisma.classRoom.findMany({
         where: user.role === "TEACHER" ? { teacherId: user.id } : scope,
-        include: { _count: { select: { students: true } }, teacher: true },
+        include: { _count: { select: { enrollments: { where: ACTIVE_ENROLLMENT } } }, teacher: true },
         take: 6,
       })
     : [];
@@ -279,7 +299,7 @@ export default async function DashboardPage() {
                     {c.name}
                   </Link>
                   <p className="text-xs text-ink-soft">
-                    {c.schedule ?? "No schedule"} · {c._count.students} students
+                    {c.schedule ?? "No schedule"} · {c._count.enrollments} student{c._count.enrollments === 1 ? "" : "s"}
                   </p>
                 </div>
                 <Link

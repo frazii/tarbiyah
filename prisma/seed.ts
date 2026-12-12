@@ -19,6 +19,7 @@ async function main() {
   await prisma.studentIndicatorStatus.deleteMany();
   await prisma.progressIndicator.deleteMany();
   await prisma.attendanceRecord.deleteMany();
+  await prisma.enrollment.deleteMany();
   await prisma.invoice.deleteMany();
   await prisma.announcement.deleteMany();
   await prisma.event.deleteMany();
@@ -61,7 +62,7 @@ async function main() {
   const adminNoor = await prisma.user.create({
     data: { name: "Br. Yusuf Rahman", email: "admin@alnoor.example", passwordHash: hash, role: "ADMIN", centerId: alNoor.id },
   });
-  await prisma.user.create({
+  const adminFalah = await prisma.user.create({
     data: { name: "Sr. Khadijah Omar", email: "admin@alfalah.example", passwordHash: hash, role: "ADMIN", centerId: alFalah.id },
   });
 
@@ -99,20 +100,36 @@ async function main() {
   });
 
   const zayd = await prisma.student.create({
-    data: { firstName: "Zayd", lastName: "Ali", gender: "MALE", dateOfBirth: new Date("2016-03-14"), centerId: alNoor.id, parentId: parentFatima.id, classId: hifz1.id },
+    data: { firstName: "Zayd", lastName: "Ali", gender: "MALE", dateOfBirth: new Date("2016-03-14"), centerId: alNoor.id, parentId: parentFatima.id },
   });
   const ruqayyah = await prisma.student.create({
-    data: { firstName: "Ruqayyah", lastName: "Ali", gender: "FEMALE", dateOfBirth: new Date("2018-08-02"), centerId: alNoor.id, parentId: parentFatima.id, classId: tajweed.id, medicalNotes: "Mild peanut allergy — EpiPen in office." },
+    data: { firstName: "Ruqayyah", lastName: "Ali", gender: "FEMALE", dateOfBirth: new Date("2018-08-02"), centerId: alNoor.id, parentId: parentFatima.id, medicalNotes: "Mild peanut allergy — EpiPen in office." },
   });
   const hamza = await prisma.student.create({
-    data: { firstName: "Hamza", lastName: "Malik", gender: "MALE", dateOfBirth: new Date("2015-11-20"), centerId: alNoor.id, parentId: parentIbrahim.id, classId: hifz1.id },
+    data: { firstName: "Hamza", lastName: "Malik", gender: "MALE", dateOfBirth: new Date("2015-11-20"), centerId: alNoor.id, parentId: parentIbrahim.id },
   });
   const sumayyah = await prisma.student.create({
-    data: { firstName: "Sumayyah", lastName: "Malik", gender: "FEMALE", dateOfBirth: new Date("2017-05-09"), centerId: alNoor.id, parentId: parentIbrahim.id, classId: islamicStudies.id },
+    data: { firstName: "Sumayyah", lastName: "Malik", gender: "FEMALE", dateOfBirth: new Date("2017-05-09"), centerId: alNoor.id, parentId: parentIbrahim.id },
   });
   const yahya = await prisma.student.create({
-    data: { firstName: "Yahya", lastName: "Rahman", gender: "MALE", dateOfBirth: new Date("2016-12-01"), centerId: alFalah.id, parentId: parentAisha.id, classId: quranFalah.id },
+    data: { firstName: "Yahya", lastName: "Rahman", gender: "MALE", dateOfBirth: new Date("2016-12-01"), centerId: alFalah.id, parentId: parentAisha.id },
   });
+
+  // Class enrolments — the source of truth for who is in which class. A student may be in
+  // several: Ruqayyah takes Islamic Studies alongside Tajweed. Enrolled at term start.
+  const termStart = new Date(Date.now() - 90 * 86_400_000);
+  for (const [student, classId, enrolledById] of [
+    [zayd, hifz1.id, adminNoor.id],
+    [ruqayyah, tajweed.id, adminNoor.id],
+    [ruqayyah, islamicStudies.id, adminNoor.id],
+    [hamza, hifz1.id, adminNoor.id],
+    [sumayyah, islamicStudies.id, adminNoor.id],
+    [yahya, quranFalah.id, adminFalah.id],
+  ] as const) {
+    await prisma.enrollment.create({
+      data: { studentId: student.id, classId, enrolledById, startedAt: termStart },
+    });
+  }
 
   // Attendance for the past few sessions
   const days = [-1, -3, -7, -8];

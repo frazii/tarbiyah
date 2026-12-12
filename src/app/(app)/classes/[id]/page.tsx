@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { requireUser, isStaff, canManageClassIndicators } from "@/lib/auth";
-import { fullName } from "@/lib/format";
+import { requireUser, isAdmin, isStaff, canManageClassIndicators } from "@/lib/auth";
+import { formatDate, fullName } from "@/lib/format";
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollment";
 import { createProgressIndicator } from "@/lib/actions";
 import { INDICATOR_TYPES, INDICATOR_TYPE_LABELS } from "@/lib/constants";
 import { ClassIndicatorList, IndicatorTypeTabs, activeIndicatorType } from "@/components/ProgressIndicators";
@@ -25,7 +26,11 @@ export default async function ClassPage({
     include: {
       teacher: true,
       center: true,
-      students: { orderBy: [{ lastName: "asc" }], include: { parent: true } },
+      enrollments: {
+        where: ACTIVE_ENROLLMENT,
+        include: { student: { include: { parent: true } } },
+        orderBy: [{ student: { lastName: "asc" } }, { student: { firstName: "asc" } }],
+      },
       progressIndicators: {
         orderBy: { createdAt: "asc" },
         include: {
@@ -40,6 +45,18 @@ export default async function ClassPage({
   if (user.role !== "SUPER_ADMIN" && cls.centerId !== user.centerId) redirect("/classes");
   // Class teacher, center admins and super admins manage indicators; other staff read only.
   const canManage = canManageClassIndicators(user, cls);
+  const roster = cls.enrollments.map((e) => e.student); // actively enrolled students
+  const canManageEnrolment = isAdmin(user); // center admins (own center, checked above) and super admins
+
+  // Students who left this class (transferred out / withdrawn) and haven't re-joined it;
+  // newest first, one line per student.
+  const currentIds = new Set(roster.map((s) => s.id));
+  const leftRows = await prisma.enrollment.findMany({
+    where: { classId: id, status: { not: "ACTIVE" }, studentId: { notIn: [...currentIds] } },
+    include: { student: true, transferredTo: { include: { class: true } } },
+    orderBy: { endedAt: "desc" },
+  });
+  const formerStudents = leftRows.filter((r, i) => leftRows.findIndex((x) => x.studentId === r.studentId) === i);
   const activeType = activeIndicatorType(type);
   const visibleIndicators = activeType
     ? cls.progressIndicators.filter((i) => i.type === activeType)
@@ -82,7 +99,7 @@ export default async function ClassPage({
           <ClassIndicatorList
             classId={cls.id}
             indicators={visibleIndicators}
-            roster={cls.students}
+            roster={roster}
             canManage={canManage}
             openId={saved}
             activeType={activeType}
@@ -130,23 +147,58 @@ export default async function ClassPage({
       </Card>
 
       <Card>
-        <h2 className="mb-3 font-display text-lg">Roster ({cls.students.length})</h2>
+        <h2 className="mb-3 font-display text-lg">Roster ({roster.length})</h2>
         <ul className="divide-y divide-line">
-          {cls.students.map((s) => (
-            <li key={s.id} className="flex items-center justify-between py-2.5">
+          {cls.enrollments.map(({ id: enrollmentId, student: s }) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <div>
                 <Link href={`/students/${s.id}`} className="font-semibold hover:text-primary">
                   {fullName(s)}
                 </Link>
                 <p className="text-xs text-ink-soft">{s.parent ? `Parent: ${s.parent.name}` : "No parent linked"}</p>
               </div>
-              <Link href={`/students/${s.id}`} className="text-sm font-semibold text-primary hover:underline">
-                Profile
-              </Link>
+              <div className="flex items-center gap-4">
+                {canManageEnrolment && (
+                  <Link
+                    href={`/students/${s.id}/enrolment#enrollment-${enrollmentId}`}
+                    aria-label={`Transfer or withdraw ${fullName(s)}`}
+                    className="text-sm font-semibold text-primary hover:underline"
+                  >
+                    Transfer / withdraw
+                  </Link>
+                )}
+                <Link href={`/students/${s.id}`} className="text-sm font-semibold text-primary hover:underline">
+                  Profile
+                </Link>
+              </div>
             </li>
           ))}
-          {cls.students.length === 0 && <li className="py-3 text-sm text-ink-soft">No students enrolled yet.</li>}
+          {roster.length === 0 && <li className="py-3 text-sm text-ink-soft">No students enrolled yet.</li>}
         </ul>
+
+        {formerStudents.length > 0 && (
+          <details className="group mt-3 border-t border-line pt-3">
+            <summary className="cursor-pointer list-none text-sm font-semibold text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Show former students ({formerStudents.length})</span>
+              <span className="hidden group-open:inline">Hide former students</span>
+            </summary>
+            <ul className="mt-2 divide-y divide-line" aria-label="Former students">
+              {formerStudents.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <Link href={`/students/${r.studentId}`} className="text-sm font-semibold hover:text-primary">
+                    {fullName(r.student)}
+                  </Link>
+                  <span className="text-xs text-ink-soft">
+                    {r.status === "TRANSFERRED" && r.transferredTo
+                      ? `Transferred to ${r.transferredTo.class.name}`
+                      : "Withdrawn"}
+                    {r.endedAt && ` · ${formatDate(r.endedAt)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </Card>
     </div>
   );

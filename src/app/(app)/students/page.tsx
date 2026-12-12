@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser, isAdmin } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
 import { fullName } from "@/lib/format";
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollment";
 import { Badge, EmptyState, PageHeader, btnPrimary } from "@/components/ui";
 import { redirect } from "next/navigation";
 
@@ -12,16 +13,24 @@ export default async function StudentsPage() {
 
   const students = await prisma.student.findMany({
     where: centerScope(user),
-    include: { class: true, parent: true, center: true },
+    include: {
+      parent: true,
+      center: true,
+      enrollments: { where: ACTIVE_ENROLLMENT, include: { class: true }, orderBy: { class: { name: "asc" } } },
+    },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
+  // Students withdrawn from every class stay at the center and stay in this list.
+  const notInClass = students.filter((s) => s.enrollments.length === 0).length;
 
   return (
     <div>
       <PageHeader
         title="Students"
         arabic="الطلاب"
-        subtitle={`${students.length} enrolled`}
+        subtitle={`${students.length} student${students.length === 1 ? "" : "s"}${
+          notInClass > 0 ? ` · ${notInClass} not in any class` : ""
+        }`}
         action={
           isAdmin(user) ? (
             <Link href="/students/new" className={btnPrimary}>
@@ -39,7 +48,7 @@ export default async function StudentsPage() {
             <thead className="bg-mist text-left text-xs font-semibold uppercase tracking-wide text-ink-soft">
               <tr>
                 <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Class</th>
+                <th className="px-4 py-3">Classes</th>
                 <th className="px-4 py-3">Parent</th>
                 {user.role === "SUPER_ADMIN" && <th className="px-4 py-3">Center</th>}
                 <th className="px-4 py-3"></th>
@@ -56,7 +65,17 @@ export default async function StudentsPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3">{s.class?.name ?? <span className="text-ink-soft">—</span>}</td>
+                  <td className="px-4 py-3">
+                    {s.enrollments.length > 0 ? (
+                      <ul className="space-y-0.5">
+                        {s.enrollments.map((e) => (
+                          <li key={e.id}>{e.class.name}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Badge tone="amber">Not in any class</Badge>
+                    )}
+                  </td>
                   <td className="px-4 py-3">{s.parent?.name ?? <span className="text-ink-soft">—</span>}</td>
                   {user.role === "SUPER_ADMIN" && <td className="px-4 py-3">{s.center.name}</td>}
                   <td className="px-4 py-3 text-right">

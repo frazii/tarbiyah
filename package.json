@@ -9,7 +9,10 @@
     "lint": "eslint",
     "postinstall": "node scripts/prisma-offline.mjs generate",
     "db:push": "node scripts/prisma-offline.mjs db push",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "node scripts/prisma-offline.mjs studio",
+    "db:backfill-enrollments": "tsx scripts/backfill-enrollments.ts",
+    "db:enrollments": "tsx scripts/show-enrollments.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

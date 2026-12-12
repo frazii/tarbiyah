@@ -3,14 +3,15 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUser, isAdmin } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
+import { ACTIVE_ENROLLMENT } from "@/lib/enrollment";
 import { Card, EmptyState, PageHeader, btnPrimary } from "@/components/ui";
 
 /** Share of (indicator × currently enrolled student) pairs marked completed. */
 function indicatorCompletion(c: {
-  students: { id: string }[];
+  enrollments: { studentId: string }[];
   progressIndicators: { statuses: { studentId: string }[] }[];
 }) {
-  const enrolled = new Set(c.students.map((s) => s.id));
+  const enrolled = new Set(c.enrollments.map((e) => e.studentId));
   const done = c.progressIndicators.reduce(
     (n, ind) => n + ind.statuses.filter((s) => enrolled.has(s.studentId)).length,
     0
@@ -27,8 +28,7 @@ export default async function ClassesPage() {
     include: {
       teacher: true,
       center: true,
-      _count: { select: { students: true } },
-      students: { select: { id: true } },
+      enrollments: { where: ACTIVE_ENROLLMENT, select: { studentId: true } },
       progressIndicators: { select: { statuses: { where: { status: "COMPLETED" }, select: { studentId: true } } } },
     },
     orderBy: { name: "asc" },
@@ -59,14 +59,14 @@ export default async function ClassesPage() {
               </Link>
               {c.description && <p className="mt-1 text-sm text-ink-soft">{c.description}</p>}
               <p className="mt-2 text-xs text-ink-soft">
-                {c.schedule ?? "No schedule"} · {c._count.students} students
+                {c.schedule ?? "No schedule"} · {c.enrollments.length} student{c.enrollments.length === 1 ? "" : "s"}
                 {c.teacher ? ` · ${c.teacher.name}` : ""}
                 {user.role === "SUPER_ADMIN" ? ` · ${c.center.name}` : ""}
               </p>
               {c.progressIndicators.length > 0 && (
                 <p className="mt-1 text-xs font-semibold text-primary-dark">
                   {c.progressIndicators.length} progress indicator{c.progressIndicators.length === 1 ? "" : "s"}
-                  {c.students.length > 0 && ` · ${indicatorCompletion(c)}% completed by students`}
+                  {c.enrollments.length > 0 && ` · ${indicatorCompletion(c)}% completed by students`}
                 </p>
               )}
               <div className="mt-3">

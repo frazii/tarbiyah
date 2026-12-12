@@ -3,12 +3,14 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import {
   createSession, destroySession, requireUser, requireRole, isAdmin, isStaff, canManageClassIndicators,
 } from "./auth";
 import { contrastWithWhite } from "./branding";
 import { INDICATOR_STATUSES, INDICATOR_TYPES } from "./constants";
+import { activelyEnrolledIn, rollWhere } from "./enrollment";
 
 // ---------- Auth ----------
 
@@ -35,6 +37,11 @@ export async function createStudent(formData: FormData) {
   const user = await requireRole("SUPER_ADMIN", "ADMIN");
   const centerId = user.role === "SUPER_ADMIN" ? String(formData.get("centerId")) : user.centerId!;
   const dob = String(formData.get("dateOfBirth") ?? "");
+  // Any number of classes (or none) — only classes of the student's own center count.
+  const classes = await prisma.classRoom.findMany({
+    where: { id: { in: formData.getAll("classIds").map(String) }, centerId },
+    select: { id: true },
+  });
   await prisma.student.create({
     data: {
       firstName: String(formData.get("firstName")).trim(),
@@ -43,8 +50,8 @@ export async function createStudent(formData: FormData) {
       dateOfBirth: dob ? new Date(dob) : null,
       medicalNotes: String(formData.get("medicalNotes") ?? "").trim() || null,
       parentId: String(formData.get("parentId") ?? "") || null,
-      classId: String(formData.get("classId") ?? "") || null,
       centerId,
+      enrollments: { create: classes.map((c) => ({ classId: c.id, enrolledById: user.id })) },
     },
   });
   revalidatePath("/students");
@@ -66,11 +73,148 @@ export async function updateStudent(formData: FormData) {
       dateOfBirth: dob ? new Date(dob) : null,
       medicalNotes: String(formData.get("medicalNotes") ?? "").trim() || null,
       parentId: String(formData.get("parentId") ?? "") || null,
-      classId: String(formData.get("classId") ?? "") || null,
+      // Classes are changed through enrolment (enrollStudent / transferStudent / withdraw…).
     },
   });
   revalidatePath(`/students/${id}`);
   redirect(`/students/${id}`);
+}
+
+// ---------- Class enrolment: enrol, transfer, withdraw ----------
+//
+// Only center admins (own center) and super admins (any center) change enrolments;
+// teachers and parents can only view the history. Nothing here deletes attendance,
+// progress, invoices or notes — enrolment rows are ended, never removed.
+
+const REASON_MAX = 300;
+
+/** Admin of the student's center, or a super admin. Others are sent away. */
+async function requireEnrolmentManager(studentId: string) {
+  const user = await requireRole("SUPER_ADMIN", "ADMIN");
+  const student = await prisma.student.findUnique({ where: { id: studentId } });
+  if (!student || (user.role !== "SUPER_ADMIN" && student.centerId !== user.centerId)) redirect("/students");
+  return { user, student };
+}
+
+function readReason(formData: FormData) {
+  return String(formData.get("reason") ?? "").trim().slice(0, REASON_MAX) || null;
+}
+
+/** Thrown inside enrolment transactions; the code becomes ?error=<code> on the manage page. */
+class EnrolmentError extends Error {
+  constructor(public code: string) {
+    super(code);
+  }
+}
+
+/** Run an enrolment change, then send the admin back to the manage page with the outcome. */
+async function applyEnrolmentChange(studentId: string, done: string, change: () => Promise<string[]>) {
+  const base = `/students/${studentId}/enrolment`;
+  let classIds: string[];
+  try {
+    classIds = await change();
+  } catch (e) {
+    if (e instanceof EnrolmentError) redirect(`${base}?error=${e.code}`);
+    throw e;
+  }
+  for (const path of ["/students", `/students/${studentId}`, base, "/classes", "/dashboard", "/attendance"]) {
+    revalidatePath(path);
+  }
+  for (const classId of classIds) revalidatePath(`/classes/${classId}`);
+  redirect(`${base}?done=${done}`);
+}
+
+/** A class the student may join: same center as the student, not already actively in it. */
+async function assertCanJoin(
+  tx: Prisma.TransactionClient,
+  student: { id: string; centerId: string },
+  classId: string
+) {
+  const cls = await tx.classRoom.findUnique({ where: { id: classId } });
+  if (!cls || cls.centerId !== student.centerId) throw new EnrolmentError("class");
+  const already = await tx.enrollment.findFirst({
+    where: { studentId: student.id, classId, status: "ACTIVE" },
+  });
+  if (already) throw new EnrolmentError("already");
+}
+
+export async function enrollStudent(formData: FormData) {
+  const { user, student } = await requireEnrolmentManager(String(formData.get("studentId") ?? ""));
+  const classId = String(formData.get("classId") ?? "");
+  await applyEnrolmentChange(student.id, "enrolled", () =>
+    prisma.$transaction(async (tx) => {
+      await assertCanJoin(tx, student, classId);
+      await tx.enrollment.create({ data: { studentId: student.id, classId, enrolledById: user.id } });
+      return [classId];
+    })
+  );
+}
+
+/** Move a student from one of their classes to another; a reason is required. */
+export async function transferStudent(formData: FormData) {
+  const { user, student } = await requireEnrolmentManager(String(formData.get("studentId") ?? ""));
+  const enrollmentId = String(formData.get("enrollmentId") ?? "");
+  const toClassId = String(formData.get("toClassId") ?? "");
+  const reason = readReason(formData);
+  await applyEnrolmentChange(student.id, "transferred", () =>
+    prisma.$transaction(async (tx) => {
+      if (!reason) throw new EnrolmentError("reason");
+      const from = await tx.enrollment.findFirst({
+        where: { id: enrollmentId, studentId: student.id, status: "ACTIVE" },
+      });
+      if (!from) throw new EnrolmentError("inactive");
+      if (from.classId === toClassId) throw new EnrolmentError("already");
+      await assertCanJoin(tx, student, toClassId);
+      const now = new Date();
+      const to = await tx.enrollment.create({
+        data: { studentId: student.id, classId: toClassId, enrolledById: user.id, startedAt: now },
+      });
+      // Guarded on ACTIVE so a double submit can't end the same enrolment twice.
+      const ended = await tx.enrollment.updateMany({
+        where: { id: from.id, status: "ACTIVE" },
+        data: { status: "TRANSFERRED", endedAt: now, endedById: user.id, endReason: reason, transferredToId: to.id },
+      });
+      if (ended.count !== 1) throw new EnrolmentError("inactive");
+      return [from.classId, toClassId];
+    })
+  );
+}
+
+/** Withdraw a student from one class; the reason is optional. They stay at the center. */
+export async function withdrawStudent(formData: FormData) {
+  const { user, student } = await requireEnrolmentManager(String(formData.get("studentId") ?? ""));
+  const enrollmentId = String(formData.get("enrollmentId") ?? "");
+  const reason = readReason(formData);
+  await applyEnrolmentChange(student.id, "withdrawn", () =>
+    prisma.$transaction(async (tx) => {
+      const enrolment = await tx.enrollment.findFirst({ where: { id: enrollmentId, studentId: student.id } });
+      const ended = await tx.enrollment.updateMany({
+        where: { id: enrollmentId, studentId: student.id, status: "ACTIVE" },
+        data: { status: "WITHDRAWN", endedAt: new Date(), endedById: user.id, endReason: reason },
+      });
+      if (!enrolment || ended.count !== 1) throw new EnrolmentError("inactive");
+      return [enrolment.classId];
+    })
+  );
+}
+
+/** Withdraw a student from every class at once (explicit confirmation; reason optional). */
+export async function withdrawFromAllClasses(formData: FormData) {
+  const { user, student } = await requireEnrolmentManager(String(formData.get("studentId") ?? ""));
+  const reason = readReason(formData);
+  const confirmed = formData.get("confirm") === "on";
+  await applyEnrolmentChange(student.id, "withdrawn-all", () =>
+    prisma.$transaction(async (tx) => {
+      if (!confirmed) throw new EnrolmentError("confirm");
+      const active = await tx.enrollment.findMany({ where: { studentId: student.id, status: "ACTIVE" } });
+      if (active.length === 0) throw new EnrolmentError("none");
+      await tx.enrollment.updateMany({
+        where: { id: { in: active.map((e) => e.id) }, status: "ACTIVE" },
+        data: { status: "WITHDRAWN", endedAt: new Date(), endedById: user.id, endReason: reason },
+      });
+      return active.map((e) => e.classId);
+    })
+  );
 }
 
 // ---------- Classes ----------
@@ -166,7 +310,7 @@ export async function saveIndicatorStatuses(formData: FormData) {
   const markAll = formData.get("markAll") === "1";
   const submitted = formData.getAll("studentId").map(String);
   const roster = await prisma.student.findMany({
-    where: { id: { in: submitted }, classId: indicator.classId },
+    where: { id: { in: submitted }, ...activelyEnrolledIn(indicator.classId) },
     select: { id: true, indicatorStatuses: { where: { indicatorId: id } } },
   });
 
@@ -213,8 +357,13 @@ export async function saveAttendance(formData: FormData) {
   if (!isStaff(user)) redirect("/dashboard");
   const classId = String(formData.get("classId"));
   const date = String(formData.get("date"));
-  const studentIds = formData.getAll("studentId").map(String);
-  for (const studentId of studentIds) {
+  // Only write for students on this class's roll — a stale form can't mark a student who
+  // has since been transferred out or withdrawn (unless they were already marked that day).
+  const onRoll = await prisma.student.findMany({
+    where: { id: { in: formData.getAll("studentId").map(String) }, ...rollWhere(classId, date) },
+    select: { id: true },
+  });
+  for (const { id: studentId } of onRoll) {
     const status = String(formData.get(`status_${studentId}`) ?? "PRESENT");
     const note = String(formData.get(`note_${studentId}`) ?? "").trim() || null;
     await prisma.attendanceRecord.upsert({

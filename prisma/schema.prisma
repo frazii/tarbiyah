@@ -51,6 +51,8 @@ model User {
   absenceNotices      AbsenceNotice[]      @relation("AbsenceSubmitter")
   progressIndicators  ProgressIndicator[]  @relation("IndicatorCreator")
   indicatorMarks      StudentIndicatorStatus[] @relation("IndicatorMarker")
+  enrollmentsStarted  Enrollment[]         @relation("EnrolledBy")
+  enrollmentsEnded    Enrollment[]         @relation("EnrollmentEndedBy")
 }
 
 model Session {
@@ -73,9 +75,9 @@ model Student {
   center       Center    @relation(fields: [centerId], references: [id])
   parentId     String?
   parent       User?     @relation("ParentChildren", fields: [parentId], references: [id])
-  classId      String?
-  class        ClassRoom? @relation(fields: [classId], references: [id])
   createdAt    DateTime  @default(now())
+
+  enrollments Enrollment[] // class enrolments, current and past — a student may be in several classes
 
   attendance  AttendanceRecord[]
   invoices    Invoice[]
@@ -96,9 +98,40 @@ model ClassRoom {
   teacherId   String?
   teacher     User?   @relation("ClassTeacher", fields: [teacherId], references: [id])
 
-  students           Student[]
+  enrollments        Enrollment[]
   attendance         AttendanceRecord[]
   progressIndicators ProgressIndicator[]
+}
+
+// One period a student spends in a class. A student may hold several ACTIVE enrolments
+// (one per class) at once. Rows are never deleted when a student leaves a class — they
+// are ended, so the table doubles as the enrolment history:
+//   - transfer: the old row becomes TRANSFERRED and points at the new ACTIVE row
+//   - withdraw: the row becomes WITHDRAWN (the student stays at the center)
+// enrolledById is null for rows backfilled from the former single Student.classId column
+// (shown as "imported"); see scripts/backfill-enrollments.ts.
+// "At most one ACTIVE row per student + class" is enforced in the server actions
+// (SQLite/Prisma can't express a partial unique index).
+model Enrollment {
+  id              String      @id @default(cuid())
+  status          String      @default("ACTIVE") // ACTIVE | TRANSFERRED | WITHDRAWN
+  studentId       String
+  student         Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  classId         String
+  class           ClassRoom   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  startedAt       DateTime    @default(now())
+  enrolledById    String?
+  enrolledBy      User?       @relation("EnrolledBy", fields: [enrolledById], references: [id], onDelete: SetNull)
+  endedAt         DateTime?
+  endReason       String? // required for transfers, optional for withdrawals; visible to the parent
+  endedById       String?
+  endedBy         User?       @relation("EnrollmentEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+  transferredToId String?     @unique
+  transferredTo   Enrollment? @relation("EnrollmentTransfer", fields: [transferredToId], references: [id], onDelete: SetNull)
+  transferredFrom Enrollment? @relation("EnrollmentTransfer")
+
+  @@index([studentId, status])
+  @@index([classId, status])
 }
 
 model AttendanceRecord {

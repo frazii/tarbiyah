@@ -90,12 +90,33 @@ Priority: **P0** = must have (MVP), **P1** = should have, **P2** = later.
 
 ### 4.3 Students & classes
 - **FR-7 (P0)** Admins create/edit students: name, gender, DOB, medical notes, linked
-  parent, assigned class.
+  parent, and the classes they join (any number, or none — see FR-11a).
 - **FR-8 (P0)** Medical notes are flagged prominently (list badge + banner on profile).
 - **FR-9 (P0)** Admins create classes with name, description, schedule text, teacher.
 - **FR-10 (P0)** Class page shows the roster with links to student profiles.
 - **FR-11 (P0)** Student profile is the single hub: attendance history, fees, progress
   records, behaviour notes, with staff entry forms inline.
+- **FR-11a (P0)** Class enrolment, transfer and withdrawal (shipped 6 Dec 2026). A student
+  can be **enrolled in several classes** at once. From the profile's **Manage enrolment**
+  page (`/students/<id>/enrolment`, also linked per student from class rosters) a center
+  admin (own center) or the super admin can:
+  - **enrol** the student in another class of the student's own center;
+  - **transfer** them from one of their classes to another (reason **required**);
+  - **withdraw** them from one class, or from **all classes** after an explicit
+    confirmation (reason **optional**). A student in no class stays part of the center —
+    still listed (badged "Not in any class") and still counted in center stats.
+  Every change is kept as **enrolment history** — what changed, the date, who made it and
+  the reason — shown newest-first on the profile to the center's staff (teachers see any
+  student's history, read-only) and to the child's parent, **reason included**. Changes
+  never delete attendance, progress, indicator completions, invoices or notes: class
+  rosters, attendance rolls and indicator marking list only actively enrolled students
+  (a past roll still shows anyone already marked that day); completed indicators from a
+  class the student has left appear under **Past classes** on the profile and stay on the
+  parent dashboard labelled "former class"; the parent's child card notes transfers and
+  withdrawals for 14 days; class pages list **former students**. Re-enrolling in a former
+  class restores the student's earlier completions. Transfers are same-center only (super
+  admin included); duplicate enrolment, double submits and stale forms are rejected, and
+  all rules are enforced server-side.
 
 ### 4.4 Attendance
 - **FR-12 (P0)** Staff select class + date, mark every student Present / Absent / Late /
@@ -229,6 +250,7 @@ Priority: **P0** = must have (MVP), **P1** = should have, **P2** = later.
 | --- | --- |
 | Auth, roles, tenant isolation (FR-1–3, 5, 6, 35) | ✅ Shipped & verified E2E |
 | Students, classes, profiles (FR-7–11) | ✅ Shipped |
+| Multi-class enrolment, transfer, withdrawal + history (FR-11a) | ✅ Shipped & verified E2E (6 Dec 2026) |
 | Attendance marking + history (FR-12–14) | ✅ Shipped & verified E2E |
 | Parent absence notices + roll integration + calendar (FR-16a–c) | ✅ Shipped & verified E2E (9 Jul 2026) |
 | Fees: issue, pay (demo), record, overdue (FR-17–19) | ✅ Shipped & verified E2E |
@@ -261,6 +283,19 @@ Resolved 8 Jul 2026 (product owner):
 | Parent onboarding | **Admin-invited only** — current behavior confirmed; no self-registration in scope |
 | First outbound channel | **Email** (FR-26) — SMS and web push deferred until email ships |
 | Currency | **Per-center currency** (FR-20a) — configured on the center, drives all money display |
+
+Resolved 6 Dec 2026 (product owner) — class enrolment (FR-11a):
+
+| Question | Decision |
+| --- | --- |
+| Who can transfer / withdraw | **Center admins (own center) and the super admin** only; teachers and parents view |
+| Record of changes | **Yes** — enrolment history with date, who and reason |
+| Withdrawn from every class | Student **stays part of the center** (listed, counted), just in no class |
+| Classes per student | **More than one** — enrolments replace the single assigned class |
+| Reasons | Transfer reason **required**; withdrawal reason **optional**; **parents see the reason** |
+| Teacher visibility | Teachers see the **full enrolment history of any student in their center** (read-only) |
+| Old-class achievements | **Kept visible** to parents after a transfer (labelled "former class") |
+| Change date | The day the change is made (no back-dating) |
 
 ## 10. Open questions
 

@@ -128,18 +128,27 @@ function StatusBadge({ status }: { status: string }) {
  * One student's view of their class's indicators (student profile — parents and staff).
  * Each indicator carries only this student's status row, if any (none = pending).
  */
-export function StudentIndicatorList({ indicators }: { indicators: (Indicator & { statuses: StatusRow[] })[] }) {
+export function StudentIndicatorList({
+  indicators,
+  emptyText,
+  hideProgress = false,
+}: {
+  indicators: (Indicator & { statuses: StatusRow[] })[];
+  emptyText?: string;
+  /** Past classes list only completed work, so an "N of M" bar would mislead. */
+  hideProgress?: boolean;
+}) {
   if (indicators.length === 0) {
     return (
       <p className="py-2 text-sm text-ink-soft">
-        The teacher hasn&apos;t added any milestones or goals for this class yet.
+        {emptyText ?? "The teacher hasn’t added any milestones or goals for this class yet."}
       </p>
     );
   }
   const done = indicators.filter((i) => i.statuses[0]?.status === "COMPLETED").length;
   return (
     <>
-      <CompletionBar done={done} total={indicators.length} />
+      {!hideProgress && <CompletionBar done={done} total={indicators.length} />}
       <ul className="divide-y divide-line">
         {indicators.map((ind) => {
           const row = ind.statuses[0];

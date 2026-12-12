@@ -11,6 +11,11 @@ See [docs/DISCOVERY.md](docs/DISCOVERY.md) for the R&D on School Bytes and how e
 - **Multi-center (multi-tenant)** — every record is scoped to a center; a Super Admin manages all centers
 - **Roles** — Super Admin, Center Admin, Teacher (Ustadh/Ustadha), Parent
 - **Students & classes** — enrolment, rosters, teachers, schedules, medical notes
+- **Multi-class enrolment, transfers & withdrawals** — a student can be in several classes;
+  center admins (or the super admin) enrol, transfer (reason required) or withdraw them from
+  one or all classes (reason optional) — the student stays at the center. Every change is
+  kept as dated history (who and why), visible to staff and the parent; attendance,
+  progress and fees are never lost, and past-class achievements stay on the profile
 - **Attendance** — one-tap roll marking (present / absent / late / excused) with notes and history
 - **Absence notices & calendar** — parents report upcoming absences (date range + reason); the roll pre-fills *Excused* with the reason, and each student profile shows a month calendar of attendance
 - **Fees** — invoices per student, parent "pay now" (demo), admin payment recording, outstanding totals
@@ -33,6 +38,15 @@ pnpm install
 pnpm db:push     # create prisma/dev.db from the schema
 pnpm db:seed     # demo centers, users, students, records
 pnpm dev         # http://localhost:3000
+```
+
+Database tools (always run Prisma through these scripts, not `npx prisma …` — the plain CLI
+tries to download engines from binaries.prisma.sh, which fails offline):
+
+```bash
+pnpm db:studio                 # Prisma Studio at http://localhost:5555
+pnpm db:enrollments            # print class enrolments with names (read-only)
+pnpm db:backfill-enrollments   # upgrade a pre-enrolment database (use instead of db:push; backs it up first)
 ```
 
 ## Demo accounts (password: `tarbiyah123`)

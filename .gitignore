@@ -42,6 +42,7 @@ next-env.d.ts
 .devswarm-temp/
 .playwright-mcp/
 prisma/dev.db
+prisma/dev.db.backup-*
 
 # agent scratch — .plan-url holds a live local bridge token
 .agent-native/**/.plan-url

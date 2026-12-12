@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser, isStaff } from "@/lib/auth";
 import { centerScope } from "@/lib/scope";
 import { saveAttendance } from "@/lib/actions";
+import { rollWhere } from "@/lib/enrollment";
 import { fullName, todayISO } from "@/lib/format";
 import { ATTENDANCE_STATUSES, ATTENDANCE_LABELS } from "@/lib/constants";
 import { Card, EmptyState, PageHeader, btnPrimary, inputCls } from "@/components/ui";
@@ -25,7 +26,9 @@ export default async function AttendancePage({
 
   const students = selected
     ? await prisma.student.findMany({
-        where: { classId: selected.id },
+        // The current roster, plus anyone already marked on this date who has since been
+        // transferred or withdrawn — so a past roll still shows (and can correct) their mark.
+        where: rollWhere(selected.id, date),
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
         include: {
           attendance: { where: { classId: selected.id, date } },
